@@ -135,7 +135,7 @@ const saveSettings = async (env, input) => {
   for (const k of SETTING_KEYS) {
     if (!(k in input)) continue;
     const v = String(input[k] ?? '').trim();
-    const max = k === 'tourText' || k === 'history' ? 20000 : k === 'tourImages' ? 5000 : ['history', 'terms', 'mission', 'founderText', 'aboutIntro'].includes(k) ? 5000 : 500;
+    const max = k === 'tourText' || k === 'history' ? 20000 : k === 'tourImages' ? 5000 : ['history', 'terms', 'mission', 'founderText', 'aboutIntro', 'tariffs'].includes(k) ? 5000 : 500;
     if (v.length > max) throw new HttpError(400, `El texto "${k}" es demasiado largo.`);
     if (k === 'founderPhoto' && v && !/^(https?:\/\/[^\s]+|\/uploads\/[A-Za-z0-9._-]+)$/i.test(v)) throw new HttpError(400, 'La foto debe ser un enlace http(s) o una imagen subida.');
     if (k === 'tourImages' && v && v.split(/\r?\n/).some((l) => !/^(https?:\/\/[^\s]+|\/uploads\/[A-Za-z0-9._-]+|\/assets\/img\/tour\/[A-Za-z0-9._-]+)$/i.test(l.trim()))) throw new HttpError(400, 'Cada imagen debe ser un enlace http(s) o una imagen subida.');
@@ -150,7 +150,7 @@ const publicData = async (env) => {
     list(env, 'specimens'), list(env, 'library'), list(env, 'publications'), list(env, 'members'), getSettings(env)]);
   const split = (v) => (v ? v.split(',').map((x) => x.trim()).filter(Boolean) : []);
   return {
-    specimens: specs.map(({ hideImage, ...s }) => { const image = hideImage ? '' : s.image; return { ...s, image, hasImage: Boolean(image), isType: Boolean(s.isType) }; }),
+    specimens: specs.map(({ hideImage, ...s }) => { const image = hideImage ? '' : s.image; return { ...s, image, hasImage: Boolean(s.image), isType: Boolean(s.isType) }; }),
     libraryItems: lib.map(({ contributors, subjects, ...r }) => ({ ...r, contributors: split(contributors), subjects: split(subjects) })),
     publications: publications,
     siteMembers: members.map(({ id, position, ...r }) => r),
@@ -184,11 +184,16 @@ const serveUpload = async (request, env, url) => {
   const meta = await env.DB.prepare('SELECT type FROM uploads WHERE name = ?').bind(name).first();
   if (!meta) return respond('No encontrado', 404);
   const hidden = await env.DB.prepare('SELECT 1 FROM specimens WHERE image = ? AND hideImage = 1').bind(`/uploads/${name}`).first();
-  if (hidden && !(await currentUser(request, env))) return respond('No encontrado', 404);
+  if (hidden && !(await currentUser(request, env))) {
+    // Sin sesión, una foto oculta solo se entrega con el enlace de una solicitud aprobada y vigente.
+    const token = url.searchParams.get('t') || '';
+    const ok = /^[a-f0-9]{64}$/.test(token) && await env.DB.prepare("SELECT 1 FROM image_requests r JOIN specimens s ON s.catalogNumber = r.catalogNumber WHERE r.token = ? AND r.status = 'aprobada' AND r.kind = 'imagen' AND r.expiresAt > ? AND s.image = ?").bind(token, Date.now(), `/uploads/${name}`).first();
+    if (!ok) return respond('No encontrado', 404);
+  }
   const { results } = await env.DB.prepare('SELECT data FROM upload_chunks WHERE name = ? ORDER BY idx').bind(name).all();
   const bin = atob(results.map((r) => r.data).join(''));
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  return respond(bytes, 200, { 'Content-Type': meta.type, 'Cache-Control': 'public, max-age=31536000, immutable' });
+  return respond(bytes, 200, { 'Content-Type': meta.type, 'Cache-Control': hidden ? 'private, no-store' : 'public, max-age=31536000, immutable' });
 };
 
 const handleApi = async (request, env, url) => {

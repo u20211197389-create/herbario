@@ -113,7 +113,7 @@ export const saveSettings = (input) => {
   for (const k of SETTING_KEYS) {
     if (!(k in input)) continue;
     const v = String(input[k] ?? '').trim();
-    const max = k === 'tourText' || k === 'history' ? 20000 : k === 'tourImages' ? 5000 : k === 'history' || k === 'terms' || k === 'mission' || k === 'founderText' || k === 'aboutIntro' ? 5000 : 500;
+    const max = k === 'tourText' || k === 'history' ? 20000 : k === 'tourImages' ? 5000 : k === 'history' || k === 'terms' || k === 'mission' || k === 'founderText' || k === 'aboutIntro' || k === 'tariffs' ? 5000 : 500;
     if (v.length > max) throw new Error(`El texto "${k}" es demasiado largo.`);
     if (k === 'founderPhoto' && v && !/^(https?:\/\/[^\s]+|\/uploads\/[A-Za-z0-9._-]+)$/i.test(v)) throw new Error('La foto debe ser un enlace http(s) o una imagen subida.');
     if (k === 'tourImages' && v && v.split(/\r?\n/).some((l) => !/^(https?:\/\/[^\s]+|\/uploads\/[A-Za-z0-9._-]+|\/assets\/img\/tour\/[A-Za-z0-9._-]+)$/i.test(l.trim()))) throw new Error('Cada imagen debe ser un enlace http(s) o una imagen subida.');
@@ -124,7 +124,7 @@ export const saveSettings = (input) => {
 
 // Datos públicos en el formato que espera app.js.
 export const publicData = () => {
-  const specimens = list('specimens').map(({ hideImage, ...s }) => { const image = hideImage ? '' : s.image; return { ...s, image, hasImage: Boolean(image), isType: Boolean(s.isType) }; });
+  const specimens = list('specimens').map(({ hideImage, ...s }) => { const image = hideImage ? '' : s.image; return { ...s, image, hasImage: Boolean(s.image), isType: Boolean(s.isType) }; });
   const libraryItems =   list('library').map(({ contributors, subjects, ...r }) => ({
     ...r,
     contributors: contributors ? contributors.split(',').map((x) => x.trim()).filter(Boolean) : [],

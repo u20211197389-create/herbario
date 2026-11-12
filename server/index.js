@@ -54,7 +54,7 @@ const readBody = (req, limit) => new Promise((resolve, reject) => {
 const readJson = async (req, limit = 5 * 1024 * 1024) => {
   const raw = await readBody(req, limit);
   try { const v = JSON.parse(raw.toString('utf8') || '{}'); return v && typeof v === 'object' ? v : {}; }
-  catch { throw new HttpError(400, 'JSON no vÃ¡lido.'); }
+  catch { throw new HttpError(400, 'JSON no válido.'); }
 };
 
 const parseCookies = (req) => Object.fromEntries(String(req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p[0]).map(([k, ...v]) => [k, v.join('=')]));
@@ -109,6 +109,9 @@ const parseId = (entity, raw) => {
 
 const imageRequestAttempts = new Map();
 const IMAGE_ACCESS_MS = 7 * 24 * 60 * 60 * 1000;
+// Enlace privado de una solicitud de imagen aprobada y vigente para esa imagen.
+const validImageToken = (token, image) => /^[a-f0-9]{64}$/.test(token || '')
+  && Boolean(db.prepare("SELECT 1 FROM image_requests r JOIN specimens s ON s.catalogNumber = r.catalogNumber WHERE r.token = ? AND r.status = 'aprobada' AND r.kind = 'imagen' AND r.expiresAt > ? AND s.image = ?").get(token, Date.now(), image));
 
 // En hosting sin terminal, el primer administrador se crea con ADMIN_USER y ADMIN_PASSWORD (solo si no hay usuarios).
 if (!db.prepare('SELECT 1 FROM users LIMIT 1').get() && process.env.ADMIN_USER && process.env.ADMIN_PASSWORD) {
@@ -164,7 +167,7 @@ const handleApi = async (req, res, url) => {
     const { username, password } = await readJson(req, 10_000);
     const row = db.prepare('SELECT id, passwordHash FROM users WHERE username = ?').get(String(username || '').slice(0, 100));
     const ok = verifyPassword(String(password || '').slice(0, 200), row?.passwordHash);
-    if (!ok) { failLogin(ip); throw new HttpError(401, 'Usuario o contraseÃ±a incorrectos.'); }
+    if (!ok) { failLogin(ip); throw new HttpError(401, 'Usuario o contraseña incorrectos.'); }
     attempts.delete(ip);
     const token = newToken();
     db.prepare('DELETE FROM sessions WHERE expiresAt < ?').run(Date.now());
@@ -212,7 +215,7 @@ const handleApi = async (req, res, url) => {
   if (route === '/api/admin/password' && method === 'POST') {
     const { current, next } = await readJson(req, 10_000);
     const row = db.prepare('SELECT passwordHash FROM users WHERE id = ?').get(user.id);
-    if (!verifyPassword(String(current || ''), row.passwordHash)) throw new HttpError(400, 'La contraseÃ±a actual no es correcta.');
+    if (!verifyPassword(String(current || ''), row.passwordHash)) throw new HttpError(400, 'La contraseña actual no es correcta.');
     const problem = passwordProblem(next);
     if (problem) throw new HttpError(400, problem);
     db.prepare('UPDATE users SET passwordHash = ? WHERE id = ?').run(hashPassword(next), user.id);
@@ -223,7 +226,7 @@ const handleApi = async (req, res, url) => {
     if (!['administrador', 'curador', 'pasante', 'auxiliar'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para subir imágenes.');
     const body = await readBody(req, 3 * 1024 * 1024);
     const ext = imageType(body);
-    if (!ext) throw new HttpError(400, 'Solo se permiten imÃ¡genes PNG, JPG o WEBP.');
+    if (!ext) throw new HttpError(400, 'Solo se permiten imágenes PNG, JPG o WEBP.');
     const name = `${crypto.randomBytes(12).toString('hex')}${ext}`;
     fs.writeFileSync(path.join(UPLOAD_DIR, name), body);
     return json(res, 201, { url: `/uploads/${name}` });
@@ -269,7 +272,7 @@ const handleApi = async (req, res, url) => {
       const name = String(username || '').trim();
       const userRole = String(role || '');
       if (!['administrador', 'curador', 'pasante', 'auxiliar', 'monitor'].includes(userRole)) throw new HttpError(400, 'Seleccione un tipo de usuario válido.');
-      if (!/^[\w.@-]{3,60}$/.test(name)) throw new HttpError(400, 'Usuario no vÃ¡lido (3 a 60 caracteres: letras, nÃºmeros, . _ - @).');
+      if (!/^[\w.@-]{3,60}$/.test(name)) throw new HttpError(400, 'Usuario no válido (3 a 60 caracteres: letras, números, . _ - @).');
       const problem = passwordProblem(password);
       if (problem) throw new HttpError(400, problem);
       if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(name)) throw new HttpError(409, 'Ese usuario ya existe.');
@@ -328,7 +331,7 @@ const handleApi = async (req, res, url) => {
       }
     } else if (sub === 'bulk' && method === 'POST') {
       const { rows } = await readJson(req);
-      if (!Array.isArray(rows) || rows.length > 5000) throw new HttpError(400, 'Se esperaba una lista de hasta 5000 filas.');
+      if (!Array.isArray(rows) || rows.length > 3000) throw new HttpError(400, 'Se esperaba una lista de hasta 3000 filas.');
       const result = { created: 0, updated: 0, errors: [] };
       db.exec('BEGIN');
       try {
@@ -348,7 +351,7 @@ const handleApi = async (req, res, url) => {
       return json(res, 200, result);
     } else {
       const id = parseId(entity, sub);
-      if (id === null) throw new HttpError(400, 'Identificador no vÃ¡lido.');
+      if (id === null) throw new HttpError(400, 'Identificador no válido.');
       if (method === 'PUT') {
         const body = await readJson(req, 200_000);
         if (entity === 'specimens') body.catalogNumber = String(id);
@@ -387,7 +390,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
-    if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'MÃ©todo no permitido.');
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Método no permitido.');
 
     if (url.pathname === '/assets/js/data.js') {
       const d = publicData();
@@ -398,7 +401,8 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/uploads/')) {
       const file = safeJoin(UPLOAD_DIR, url.pathname.slice('/uploads/'.length));
       if (!file) return send(res, 404, 'No encontrado');
-      if (db.prepare('SELECT 1 FROM specimens WHERE image = ? AND hideImage = 1').get(`/uploads/${path.basename(file)}`) && !currentUser(req)) return send(res, 404, 'No encontrado');
+      const imagePath = `/uploads/${path.basename(file)}`;
+      if (db.prepare('SELECT 1 FROM specimens WHERE image = ? AND hideImage = 1').get(imagePath) && !currentUser(req) && !validImageToken(url.searchParams.get('t'), imagePath)) return send(res, 404, 'No encontrado');
       return serveFile(res, req, file);
     }
     let rel = url.pathname === '/' ? '/index.html' : url.pathname;

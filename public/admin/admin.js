@@ -472,6 +472,15 @@ const renderServices = async () => {
   }
   const area = el('textarea', { class: 'tour-text', value: text, maxLength: 20000, rows: 18 });
   if (!isAdmin()) area.disabled = true;
+  let tariffs = data.tariffs || '';
+  if (!tariffs) {
+    // Si aún no se han escrito, se parte de la tabla que muestra hoy la página pública.
+    try {
+      const doc = new DOMParser().parseFromString(await (await fetch('/servicios/')).text(), 'text/html');
+      tariffs = [...doc.querySelectorAll('#tariff-table tr')].map((tr) => [...tr.children].map((c) => c.textContent.trim()).join(' | ')).join('\n');
+    } catch { /* sin contenido inicial */ }
+  }
+  const tariffArea = el('textarea', { class: 'tour-text tariff-text', value: tariffs, maxLength: 5000, rows: 8, disabled: !isAdmin() });
   const grid = el('div', { class: 'tour-admin-grid' });
   const draw = () => {
     grid.replaceChildren(...images.map((src, i) => el('figure', {},
@@ -494,10 +503,14 @@ const renderServices = async () => {
   } });
   draw();
   const save = isAdmin() ? el('button', { class: 'btn', type: 'button', onclick: async () => {
-    try { await api('PUT', '/api/admin/settings', { tourText: area.value, tourImages: images.join('\n') }); toast('Guardado.'); } catch (e) { fail(e); }
+    try { await api('PUT', '/api/admin/settings', { tourText: area.value, tourImages: images.join('\n'), tariffs: tariffArea.value }); toast('Guardado.'); } catch (e) { fail(e); }
   } }, 'Guardar cambios') : null;
   $('panel').replaceChildren(el('h2', {}, 'Servicios'),
-    el('p', { class: 'hint' }, 'Contenido de la página «Tour científico» (Servicios → Ver el tour).'),
+    el('p', { class: 'hint' }, 'Tabla de tarifas de la página «Servicios» y contenido de la página «Tour científico» (Servicios → Ver el tour).'),
+    el('div', { class: 'card' },
+      el('h3', {}, 'Tarifas'),
+      el('p', { class: 'hint' }, 'Una fila por línea y las columnas separadas con «|». La primera línea son los encabezados (la primera columna puede quedar vacía). Ejemplo: «Consulta de la colección (por día) | $10.000 | $15.000». Si se deja vacío, la página muestra la tabla original.'),
+      tariffArea),
     el('div', { class: 'card' },
       el('h3', {}, 'Texto'),
       el('p', { class: 'hint' }, 'Separe los párrafos con una línea en blanco. Una línea que empiece con «## » es un subtítulo y una que empiece con «> » es un recuadro destacado. El primer párrafo se muestra como frase de introducción.'),
