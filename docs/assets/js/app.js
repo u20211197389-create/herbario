@@ -383,124 +383,6 @@ const renderDetail = (specimen) => {
   detailBody.append(specimenPicture(specimen, 'detail-image', 'detail'), info);
 };
 
-const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-const crc32 = (bytes) => {
-  let crc = 0xFFFFFFFF;
-  bytes.forEach((byte) => { crc = CRC_TABLE[(crc ^ byte) & 0xFF] ^ (crc >>> 8); });
-  return (crc ^ 0xFFFFFFFF) >>> 0;
-};
-
-// ZIP sin compresión: suficiente para un .xlsx pequeño sin dependencias externas.
-const buildZip = (files) => {
-  const encoder = new TextEncoder();
-  const chunks = [];
-  const central = [];
-  let offset = 0;
-
-  files.forEach(({ name, content }) => {
-    const nameBytes = encoder.encode(name);
-    const data = encoder.encode(content);
-    const crc = crc32(data);
-
-    const local = new DataView(new ArrayBuffer(30));
-    local.setUint32(0, 0x04034B50, true);
-    local.setUint16(4, 20, true);
-    local.setUint16(6, 0x0800, true);
-    local.setUint32(14, crc, true);
-    local.setUint32(18, data.length, true);
-    local.setUint32(22, data.length, true);
-    local.setUint16(26, nameBytes.length, true);
-    chunks.push(new Uint8Array(local.buffer), nameBytes, data);
-
-    const entry = new DataView(new ArrayBuffer(46));
-    entry.setUint32(0, 0x02014B50, true);
-    entry.setUint16(4, 20, true);
-    entry.setUint16(6, 20, true);
-    entry.setUint16(8, 0x0800, true);
-    entry.setUint32(16, crc, true);
-    entry.setUint32(20, data.length, true);
-    entry.setUint32(24, data.length, true);
-    entry.setUint16(28, nameBytes.length, true);
-    entry.setUint32(42, offset, true);
-    central.push(new Uint8Array(entry.buffer), nameBytes);
-
-    offset += 30 + nameBytes.length + data.length;
-  });
-
-  const centralSize = central.reduce((sum, part) => sum + part.length, 0);
-  const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054B50, true);
-  end.setUint16(8, files.length, true);
-  end.setUint16(10, files.length, true);
-  end.setUint32(12, centralSize, true);
-  end.setUint32(16, offset, true);
-
-  return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-};
-
-const escapeXml = (value) => String(value ?? '')
-  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
-  .replace(/&/g, '&amp;')
-  .replace(/</g, '&lt;')
-  .replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;');
-
-const columnName = (index) => String.fromCharCode(65 + index);
-
-const downloadXlsx = (list) => {
-  const columns = [
-    ['Número de catálogo', 'catalogNumber'], ['Nombre científico', 'scientificName'], ['Autoría', 'authorship'],
-    ['Familia', 'family'], ['Género', 'genus'], ['País', 'country'], ['Departamento', 'department'],
-    ['Municipio', 'municipality'], ['Localidad', 'locality'], ['Fecha de colecta', 'collectedAt'],
-    ['Colectores', 'collectors'], ['Número de colector', 'collectionNumber'], ['Hábito', 'habit'],
-  ];
-  const cell = (value, column, row) => `<c r="${columnName(column)}${row}" t="inlineStr"><is><t>${escapeXml(value)}</t></is></c>`;
-  const rowXml = (values, row) => `<row r="${row}">${values.map((value, column) => cell(value, column, row)).join('')}</row>`;
-  const rows = [rowXml(columns.map(([label]) => label), 1)]
-    .concat(list.map((specimen, index) => rowXml(columns.map(([, key]) => specimen[key]), index + 2)));
-
-  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-  const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-  const relNs = 'http://schemas.openxmlformats.org/package/2006/relationships';
-  const officeRel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-
-  const blob = buildZip([
-    {
-      name: '[Content_Types].xml',
-      content: `${xml}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
-    },
-    {
-      name: '_rels/.rels',
-      content: `${xml}<Relationships xmlns="${relNs}"><Relationship Id="rId1" Type="${officeRel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-    },
-    {
-      name: 'xl/workbook.xml',
-      content: `${xml}<workbook xmlns="${ns}" xmlns:r="${officeRel}"><sheets><sheet name="Especímenes" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-    },
-    {
-      name: 'xl/_rels/workbook.xml.rels',
-      content: `${xml}<Relationships xmlns="${relNs}"><Relationship Id="rId1" Type="${officeRel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
-    },
-    {
-      name: 'xl/worksheets/sheet1.xml',
-      content: `${xml}<worksheet xmlns="${ns}"><sheetData>${rows.join('')}</sheetData></worksheet>`,
-    },
-  ]);
-
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = 'especimenes-herbario-surco.xlsx';
-  link.click();
-  URL.revokeObjectURL(link.href);
-};
-
 const nomenQuery = document.querySelector('#nomen-query');
 nomenQuery?.addEventListener('input', () => {
   const term = nomenQuery.value.trim().toLowerCase();
@@ -1120,6 +1002,15 @@ const applySiteData = () => {
     node.classList.remove('pending');
   });
   setPhoto(document.querySelector('[data-setting-photo]'), siteSettings.founderPhoto, 'Fotografía del fundador');
+  const tariffRows = (siteSettings.tariffs || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => l.split('|').map((c) => c.trim()));
+  const tariffTable = document.getElementById('tariff-table');
+  if (tariffTable && tariffRows.length > 1) {
+    const [head, ...body] = tariffRows;
+    const row = (cells, header) => { const tr = document.createElement('tr'); cells.forEach((c, i) => tr.append(createElement(header || i === 0 ? 'th' : 'td', '', c))); return tr; };
+    const thead = document.createElement('thead'); thead.append(row(head, true));
+    const tbody = document.createElement('tbody'); body.forEach((cells) => tbody.append(row(cells, false)));
+    tariffTable.replaceChildren(thead, tbody);
+  }
   const mapBox = document.querySelector('.contact-map-wrap');
   if (mapBox && siteSettings.mapLink) {
     if (siteSettings.mapLink.trim() === '-') mapBox.hidden = true;
