@@ -469,6 +469,68 @@ const renderCifras = async () => {
     visits ? visitsCard(visits) : '');
 };
 
+// Nombre de una sección del sitio a partir de su ruta («ejemplar/10999» → «Ficha del ejemplar 10999»).
+const PAGE_NAMES = { inicio: 'Inicio', especimenes: 'Especímenes', 'busqueda-avanzada': 'Búsqueda avanzada', acerca: 'Acerca', coleccion: 'Colección', cifras: 'Cifras', servicios: 'Servicios',
+  biblioteca: 'Biblioteca', publicaciones: 'Novedades', contacto: 'Contacto', 'tour-cientifico': 'Tour científico', 'consulta-coleccion': 'Normas de consulta', apoyo: 'Apoyo a la colección', tesis: 'Repositorio de tesis', registro: 'Registro de asistencia' };
+const pageName = (p) => {
+  const [a, b] = String(p).split('/');
+  if (a === 'ejemplar' && b) return `Ficha del ejemplar ${b}`;
+  if (a === 'biblioteca' && b) return `Ficha de la biblioteca n.º ${b}`;
+  if (a === 'publicaciones' && b) return `Ficha de novedad n.º ${b}`;
+  return PAGE_NAMES[a] || p;
+};
+const visitorName = (t) => (t.number ? `Visitante n.º ${t.number}` : `Visitante ${String(t.code).slice(0, 8)}`);
+
+// Ventana con la información de un visitante: resumen, historial por día y secciones que vio.
+const showVisitor = async (code) => {
+  try {
+    const v = await api('GET', `/api/admin/visitantes/${code.toLowerCase()}`);
+    const visits = v.days.reduce((a, d) => a + d.visits, 0);
+    const views = v.days.reduce((a, d) => a + Math.max(d.views || 0, d.visits || 0), 0);
+    const first = v.days[v.days.length - 1].day; const last = v.days[0].day;
+    const row = (label, value) => el('div', { class: 'att-row' }, el('dt', {}, label), el('dd', {}, value || '—'));
+    const table = (head, rows) => el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...head.map((h) => el('th', {}, h)))), el('tbody', {}, ...rows)));
+    editorForm.onsubmit = (ev) => { ev.preventDefault(); editor.close(); };
+    editorForm.replaceChildren(
+      el('h3', {}, visitorName(v)),
+      el('p', { class: 'hint' }, 'Visitante anónimo del sitio público: no se guardan nombres ni datos personales.'),
+      el('div', { class: 'att-card' }, el('h4', {}, 'Resumen'), el('dl', {},
+        row('Dispositivo', v.device), row('Código anónimo', v.code), row('Primera visita', first), row('Última visita', last),
+        row('Visitas', String(visits)), row('Páginas vistas', String(views)), row('Días distintos', String(v.days.length)),
+        row('Promedio', `${Math.round((views / Math.max(1, visits)) * 10) / 10} páginas por visita`))),
+      el('div', { class: 'att-card' }, el('h4', {}, 'Secciones que vio'),
+        v.pages.length ? table(['Sección', 'Veces', 'Última vez'], v.pages.map((p) => el('tr', {}, el('td', {}, pageName(p.path)), el('td', {}, String(p.count)), el('td', {}, p.last))))
+          : el('p', { class: 'hint' }, 'Sin datos: las secciones se registran desde esta versión del contador.')),
+      el('div', { class: 'att-card' }, el('h4', {}, 'Historial por día'),
+        table(['Día', 'Visitas', 'Páginas vistas'], v.days.map((d) => el('tr', {}, el('td', {}, d.day), el('td', {}, String(d.visits)), el('td', {}, String(Math.max(d.views || 0, d.visits || 0))))))),
+      el('div', { class: 'row' }, el('button', { class: 'btn', type: 'submit' }, 'Cerrar')));
+    editor.showModal();
+  } catch (e) { fail(e); }
+};
+
+// Ventana con todos los visitantes (los más recientes primero).
+const showAllVisitors = async () => {
+  try {
+    const all = await api('GET', '/api/admin/visitantes');
+    const search = el('input', { type: 'search', placeholder: 'Buscar por número, dispositivo o fecha…' });
+    const body = el('tbody');
+    const draw = () => {
+      const q = search.value.trim().toLowerCase();
+      const rows = all.filter((t) => !q || `${visitorName(t)} ${t.device} ${t.first} ${t.last}`.toLowerCase().includes(q));
+      body.replaceChildren(...rows.map((t) => el('tr', { class: 'clickable', onclick: () => showVisitor(t.code) },
+        el('td', {}, visitorName(t)), el('td', {}, t.device || '—'), el('td', {}, String(t.views)), el('td', {}, String(t.visits)), el('td', {}, String(t.days)), el('td', {}, t.first), el('td', {}, t.last))));
+      if (!rows.length) body.replaceChildren(el('tr', {}, el('td', { colSpan: 7, class: 'empty' }, 'Sin visitantes.')));
+    };
+    search.addEventListener('input', draw);
+    editorForm.onsubmit = (ev) => { ev.preventDefault(); editor.close(); };
+    editorForm.replaceChildren(el('h3', {}, `Todos los visitantes (${all.length})`), el('p', { class: 'hint' }, 'Pulse un visitante para ver su información.'), search,
+      el('div', { class: 'table-wrap visitors-all' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Visitante', 'Dispositivo', 'Páginas vistas', 'Visitas', 'Días', 'Primera', 'Última'].map((h) => el('th', {}, h)))), body)),
+      el('div', { class: 'row' }, el('button', { class: 'btn', type: 'submit' }, 'Cerrar')));
+    draw();
+    editor.showModal();
+  } catch (e) { fail(e); }
+};
+
 // Contador de visitantes del sitio público: visitas (una por sesión del navegador) y personas (navegadores distintos).
 const visitsCard = (v) => {
   const { total, today, days } = v;
@@ -503,9 +565,10 @@ const visitsCard = (v) => {
     el('div', { class: 'visit-tables' },
       el('div', {}, el('h4', {}, '¿Cuántas veces ve el sitio cada persona?'), el('p', { class: 'hint' }, 'Según las páginas vistas, recargas incluidas.'),
         table(['Veces', 'Personas'], (v.buckets || []).map((b) => el('tr', {}, el('td', {}, b.label), el('td', {}, String(b.people)))))),
-      el('div', {}, el('h4', {}, 'Visitantes más frecuentes'),
-        (v.top || []).length ? table(['Visitante', 'Dispositivo', 'Páginas vistas', 'Visitas', 'Días distintos', 'Primera', 'Última'], v.top.map((t) => el('tr', {},
-          el('td', { title: `Código anónimo: ${t.code}` }, t.number ? `Visitante n.º ${t.number}` : `Visitante ${t.code.slice(0, 8)}`), el('td', {}, t.device || '—'),
+      el('div', {}, el('div', { class: 'card-head' }, el('h4', {}, 'Visitantes más frecuentes'), el('button', { class: 'btn small ghost', type: 'button', onclick: showAllVisitors }, 'Ver todos los visitantes')),
+        el('p', { class: 'hint' }, 'Pulse un visitante para ver su información.'),
+        (v.top || []).length ? table(['Visitante', 'Dispositivo', 'Páginas vistas', 'Visitas', 'Días distintos', 'Primera', 'Última'], v.top.map((t) => el('tr', { class: 'clickable', title: 'Ver la información del visitante', onclick: () => showVisitor(t.code) },
+          el('td', {}, visitorName(t)), el('td', {}, t.device || '—'),
           el('td', {}, String(t.views)), el('td', {}, String(t.visits)), el('td', {}, String(t.days)), el('td', {}, t.first), el('td', {}, t.last))))
           : el('p', { class: 'hint' }, 'Todavía no hay visitantes con código.'))),
     v.since ? el('p', { class: 'hint' }, `El conteo de personas empezó el ${v.since}; las visitas anteriores a esa fecha solo suman en el total de visitas.`) : '');

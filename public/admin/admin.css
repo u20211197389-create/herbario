@@ -227,3 +227,5 @@ tr.clickable:hover td { background:#fbf6f6; }
 .visit-tables h4 { margin:0 0 8px; font-size:.95rem; }
 @media (max-width:900px) { .visit-tables { grid-template-columns:1fr; } }
 .visit-tables td { white-space:nowrap; }
+.visitors-all { max-height:55vh; margin-top:8px; }
+.att-card .table-wrap { box-shadow:none; border:1px solid var(--line); max-height:260px; }

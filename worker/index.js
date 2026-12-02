@@ -1,4 +1,4 @@
-import { ENTITIES, SETTING_KEYS, ROTATING_ROLES, REGISTRATION_COLUMNS, columns, clean, requiredError, passwordProblem, settingProblem, parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel } from '../server/entities.js';
+import { ENTITIES, SETTING_KEYS, ROTATING_ROLES, REGISTRATION_COLUMNS, columns, clean, requiredError, passwordProblem, settingProblem, parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel, cleanVisitPath, VISITORS_SQL, visitorRow } from '../server/entities.js';
 import { buildDecisionMail, buildResetMail, buildRegistrationMail } from '../server/mailtext.js';
 import { mailConfigured, sendMail } from './mailer.js';
 
@@ -209,6 +209,7 @@ const ensureSchema = (env) => {
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, ${columns(ENTITIES.activities).join(', ')})`),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS visits (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS visitor_days (day TEXT NOT NULL, vid TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, vid))'),
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS visitor_pages (vid TEXT NOT NULL, path TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, last TEXT NOT NULL, PRIMARY KEY (vid, path))'),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS visitors (n INTEGER PRIMARY KEY AUTOINCREMENT, vid TEXT NOT NULL UNIQUE, device TEXT NOT NULL DEFAULT '', firstDay TEXT NOT NULL)"),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS registrations (id INTEGER PRIMARY KEY AUTOINCREMENT, firstName TEXT NOT NULL, lastName TEXT NOT NULL, email TEXT NOT NULL, createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS password_resets (tokenHash TEXT PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt INTEGER NOT NULL)'),
@@ -274,6 +275,8 @@ const handleApi = async (request, env, url, ctx) => {
       if (/^[a-f0-9]{16,40}$/.test(vid)) {
         stmts.push(env.DB.prepare('INSERT INTO visitor_days (day, vid, count, views) VALUES (?, ?, ?, 1) ON CONFLICT(day, vid) DO UPDATE SET count = count + excluded.count, views = views + 1').bind(day, vid, nv));
         stmts.push(env.DB.prepare('INSERT INTO visitors (vid, device, firstDay) VALUES (?, ?, ?) ON CONFLICT(vid) DO UPDATE SET device = excluded.device').bind(vid, deviceLabel(request.headers.get('User-Agent'), visitBody.browser), day));
+        const path = cleanVisitPath(visitBody.path);
+        if (path) stmts.push(env.DB.prepare('INSERT INTO visitor_pages (vid, path, count, last) VALUES (?, ?, 1, ?) ON CONFLICT(vid, path) DO UPDATE SET count = count + 1, last = excluded.last').bind(vid, path, day));
       }
       await env.DB.batch(stmts);
       await hit(env, `visit:${ip}`, 60 * 60 * 1000);
@@ -426,6 +429,20 @@ const handleApi = async (request, env, url, ctx) => {
     const { results: people } = await env.DB.prepare('SELECT d.vid, SUM(d.count) AS visits, SUM(d.views) AS views, COUNT(*) AS days, MIN(d.day) AS first, MAX(d.day) AS last, v.n AS number, v.device FROM visitor_days d LEFT JOIN visitors v ON v.vid = d.vid GROUP BY d.vid').all();
     const since = (await env.DB.prepare('SELECT MIN(day) AS d FROM visitor_days').first()).d;
     return json(200, { total: sum.n, today, days, since, peopleToday: await peopleSince(today), people7: await peopleSince(daysBefore(today, 6)), people30: await peopleSince(daysBefore(today, 29)), peopleMonth: await peopleSince(`${today.slice(0, 7)}-01`), ...visitorSummary(people), visits: undefined, totalViews: sum.v, peopleTotal: people.length });
+  }
+
+
+  // Lista de todos los visitantes y detalle de uno (historial por día y secciones vistas).
+  const visMatch = route.match(/^\/api\/admin\/visitantes(?:\/([a-f0-9]{16,40}))?$/i);
+  if (visMatch && method === 'GET') {
+    if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar esta sección.');
+    if (!visMatch[1]) return json(200, (await env.DB.prepare(VISITORS_SQL).all()).results.map(visitorRow));
+    const vid = visMatch[1].toLowerCase();
+    const info = (await env.DB.prepare('SELECT n AS number, device FROM visitors WHERE vid = ?').bind(vid).first()) || {};
+    const days = (await env.DB.prepare('SELECT day, count AS visits, views FROM visitor_days WHERE vid = ? ORDER BY day DESC').bind(vid).all()).results;
+    if (!days.length) throw new HttpError(404, 'Visitante no encontrado.');
+    const pages = (await env.DB.prepare('SELECT path, count, last FROM visitor_pages WHERE vid = ? ORDER BY count DESC, last DESC LIMIT 100').bind(vid).all()).results;
+    return json(200, { code: vid.toUpperCase(), number: info.number || null, device: info.device || '', days, pages });
   }
 
   const regMatch = route.match(/^\/api\/admin\/registros(?:\/(\d+))?$/);

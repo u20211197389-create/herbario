@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { db, ROOT, UPLOAD_DIR, ENTITIES, insert, update, remove, list, clean, getSettings, saveSettings, publicData } from './db.js';
 import { mailConfigured, sendMail } from './mailer.js';
 import { buildDecisionMail, buildResetMail, buildRegistrationMail } from './mailtext.js';
-import { parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel } from './entities.js';
+import { parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel, cleanVisitPath, VISITORS_SQL, visitorRow } from './entities.js';
 import { hashPassword, verifyPassword, newToken, hashToken, passwordProblem } from './security.js';
 
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -180,6 +180,8 @@ const handleApi = async (req, res, url) => {
       if (/^[a-f0-9]{16,40}$/.test(vid)) {
         db.prepare('INSERT INTO visitor_days (day, vid, count, views) VALUES (?, ?, ?, 1) ON CONFLICT(day, vid) DO UPDATE SET count = count + excluded.count, views = views + 1').run(day, vid, nv);
         db.prepare('INSERT INTO visitors (vid, device, firstDay) VALUES (?, ?, ?) ON CONFLICT(vid) DO UPDATE SET device = excluded.device').run(vid, deviceLabel(req.headers['user-agent'], visitBody.browser), day);
+        const path = cleanVisitPath(visitBody.path);
+        if (path) db.prepare('INSERT INTO visitor_pages (vid, path, count, last) VALUES (?, ?, 1, ?) ON CONFLICT(vid, path) DO UPDATE SET count = count + 1, last = excluded.last').run(vid, path, day);
       }
     }
     return json(res, 200, { ok: true });
@@ -321,6 +323,23 @@ const handleApi = async (req, res, url) => {
     const people = db.prepare('SELECT d.vid, SUM(d.count) AS visits, SUM(d.views) AS views, COUNT(*) AS days, MIN(d.day) AS first, MAX(d.day) AS last, v.n AS number, v.device FROM visitor_days d LEFT JOIN visitors v ON v.vid = d.vid GROUP BY d.vid').all().map((r) => ({ ...r }));
     const since = db.prepare('SELECT MIN(day) AS d FROM visitor_days').get().d;
     return json(res, 200, { total, today, days, since, peopleToday: peopleSince(today), people7: peopleSince(daysBefore(today, 6)), people30: peopleSince(daysBefore(today, 29)), peopleMonth: peopleSince(`${today.slice(0, 7)}-01`), ...visitorSummary(people), visits: undefined, totalViews, peopleTotal: people.length });
+  }
+
+
+  // Lista de todos los visitantes y detalle de uno (historial por día y secciones vistas).
+  const visMatch = route.match(/^\/api\/admin\/visitantes(?:\/([a-f0-9]{16,40}))?$/i);
+  if (visMatch && method === 'GET') {
+    if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar esta sección.');
+    if (!visMatch[1]) {
+      const rows = db.prepare(VISITORS_SQL).all();
+      return json(res, 200, rows.map(visitorRow));
+    }
+    const vid = visMatch[1].toLowerCase();
+    const info = db.prepare('SELECT n AS number, device FROM visitors WHERE vid = ?').get(vid) || {};
+    const days = db.prepare('SELECT day, count AS visits, views FROM visitor_days WHERE vid = ? ORDER BY day DESC').all(vid).map((r) => ({ ...r }));
+    if (!days.length) throw new HttpError(404, 'Visitante no encontrado.');
+    const pages = db.prepare('SELECT path, count, last FROM visitor_pages WHERE vid = ? ORDER BY count DESC, last DESC LIMIT 100').all(vid).map((r) => ({ ...r }));
+    return json(res, 200, { code: vid.toUpperCase(), number: info.number || null, device: info.device || '', days, pages });
   }
 
   const regMatch = route.match(/^\/api\/admin\/registros(?:\/(\d+))?$/);

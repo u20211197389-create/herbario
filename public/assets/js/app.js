@@ -412,6 +412,7 @@ const currentRoute = () => {
 const navigate = (path) => {
   if (path !== window.location.pathname) window.history.pushState({}, '', path);
   showView();
+  window.dispatchEvent(new Event('herbario:vista'));
 };
 
 const showView = () => {
@@ -1323,10 +1324,14 @@ document.getElementById('register-form').addEventListener('submit', async (event
     sessionStorage.setItem('surcoVisita', '1');
   } catch { /* sin almacenamiento: se cuenta sin código */ }
   // Brave se presenta como Chrome; se reconoce por navigator.brave.
-  const send = (browser) => fetch('/api/visita', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'herbario' }, body: JSON.stringify({ vid, browser, newVisit }), keepalive: true }).catch(() => {});
-  Promise.resolve(navigator.brave?.isBrave?.()).then((b) => send(b ? 'Brave' : ''), () => send(''));
+  let browser = '';
+  const send = (nueva) => fetch('/api/visita', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'herbario' }, body: JSON.stringify({ vid, browser, newVisit: nueva, path: window.location.pathname }), keepalive: true }).catch(() => {});
+  Promise.resolve(navigator.brave?.isBrave?.()).then((b) => { browser = b ? 'Brave' : ''; }, () => {}).then(() => send(newVisit));
+  // Las secciones abiertas desde el menú (sin recargar) también cuentan como páginas vistas.
+  let lastPath = window.location.pathname;
+  window.addEventListener('herbario:vista', () => { if (window.location.pathname !== lastPath) { lastPath = window.location.pathname; send(false); } });
 })();
-window.addEventListener('popstate', showView);
+window.addEventListener('popstate', () => { showView(); window.dispatchEvent(new Event('herbario:vista')); });
 applySiteData();
 renderTheses();
 renderPublications();

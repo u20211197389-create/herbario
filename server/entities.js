@@ -125,6 +125,16 @@ export const deviceLabel = (ua, hint) => {
   return [kind, os].filter(Boolean).join(' ') + (name ? ` · ${name}` : '');
 };
 
+// Consulta y formato de la lista completa de visitantes (la usan los dos servidores).
+export const VISITORS_SQL = 'SELECT d.vid, SUM(d.count) AS visits, SUM(d.views) AS views, COUNT(*) AS days, MIN(d.day) AS first, MAX(d.day) AS last, v.n AS number, v.device FROM visitor_days d LEFT JOIN visitors v ON v.vid = d.vid GROUP BY d.vid ORDER BY MAX(d.day) DESC, SUM(d.views) DESC LIMIT 2000';
+export const visitorRow = (r) => ({ number: r.number || null, device: r.device || '', code: String(r.vid).toUpperCase(), visits: r.visits, views: Math.max(r.views || 0, r.visits || 0), days: r.days, first: r.first, last: r.last });
+
+// Ruta de la página vista, limpia y corta (por ejemplo «ejemplar/10999»); vacía si no es válida.
+export const cleanVisitPath = (p) => {
+  const v = String(p || '').replace(/^\/herbario(?=\/)/, '').replace(/^\/+|\/+$/g, '');
+  return /^[\w./-]{0,80}$/.test(v) && !v.startsWith('admin') && !v.startsWith('api') ? (v || 'inicio') : '';
+};
+
 // Fecha de hoy en Colombia (UTC-5), para el contador de visitas.
 export const todayCO = (now = Date.now()) => new Date(now - 5 * 3600 * 1000).toISOString().slice(0, 10);
 
