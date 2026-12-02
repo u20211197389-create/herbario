@@ -1310,18 +1310,20 @@ document.getElementById('register-form').addEventListener('submit', async (event
 // El código es un número al azar guardado en este navegador; no contiene datos personales.
 (() => {
   if (window.SITE_STATIC) return;
+  // Cada carga de página (recargas incluidas) suma una página vista; la primera de la sesión es además una visita.
   let vid = '';
+  let newVisit = true;
   try {
     vid = localStorage.getItem('surcoVisitante') || '';
     if (!/^[a-f0-9]{24}$/.test(vid)) {
       vid = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('');
       localStorage.setItem('surcoVisitante', vid);
     }
-    if (sessionStorage.getItem('surcoVisita')) return;
+    newVisit = !sessionStorage.getItem('surcoVisita');
     sessionStorage.setItem('surcoVisita', '1');
-  } catch { /* sin almacenamiento: se cuenta la visita sin código */ }
+  } catch { /* sin almacenamiento: se cuenta sin código */ }
   // Brave se presenta como Chrome; se reconoce por navigator.brave.
-  const send = (browser) => fetch('/api/visita', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'herbario' }, body: JSON.stringify({ vid, browser }), keepalive: true }).catch(() => {});
+  const send = (browser) => fetch('/api/visita', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'herbario' }, body: JSON.stringify({ vid, browser, newVisit }), keepalive: true }).catch(() => {});
   Promise.resolve(navigator.brave?.isBrave?.()).then((b) => send(b ? 'Brave' : ''), () => send(''));
 })();
 window.addEventListener('popstate', showView);

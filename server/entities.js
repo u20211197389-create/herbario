@@ -104,10 +104,12 @@ export const parseRegistration = (b) => {
 // Resumen del contador de visitantes a partir de las filas de visitor_days ({ vid, visits, days, first, last }).
 export const daysBefore = (day, n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
 export const visitorSummary = (people) => {
+  // Cuántas veces ve el sitio cada persona: páginas vistas (si no hay, visitas, para los datos antiguos).
+  const seen = (p) => Math.max(p.views || 0, p.visits || 0);
   const buckets = [['1 vez', 1, 1], ['2 a 3 veces', 2, 3], ['4 a 10 veces', 4, 10], ['Más de 10 veces', 11, Infinity]]
-    .map(([label, min, max]) => ({ label, people: people.filter((p) => p.visits >= min && p.visits <= max).length }));
-  const top = [...people].sort((a, b) => b.visits - a.visits || (a.last < b.last ? 1 : -1)).slice(0, 10)
-    .map((p) => ({ number: p.number || null, device: p.device || '', code: String(p.vid).toUpperCase(), visits: p.visits, days: p.days, first: p.first, last: p.last }));
+    .map(([label, min, max]) => ({ label, people: people.filter((p) => seen(p) >= min && seen(p) <= max).length }));
+  const top = [...people].sort((a, b) => seen(b) - seen(a) || b.visits - a.visits || (a.last < b.last ? 1 : -1)).slice(0, 10)
+    .map((p) => ({ number: p.number || null, device: p.device || '', code: String(p.vid).toUpperCase(), visits: p.visits, views: seen(p), days: p.days, first: p.first, last: p.last }));
   const visits = people.reduce((a, p) => a + p.visits, 0);
   return { people: people.length, visits, returning: people.filter((p) => p.days > 1).length, average: people.length ? Math.round((visits / people.length) * 10) / 10 : 0, buckets, top };
 };

@@ -48,6 +48,8 @@ if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'displa
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'role')) {
   db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'administrador'");
 }
+// Páginas vistas (cada carga de página, recargas incluidas).
+for (const t of ['visits', 'visitor_days']) if (!db.prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === 'views')) db.exec(`ALTER TABLE ${t} ADD COLUMN views INTEGER NOT NULL DEFAULT 0`);
 // Personas contadas antes de existir la tabla visitors: reciben su número por orden de primera visita.
 db.exec("INSERT OR IGNORE INTO visitors (vid, device, firstDay) SELECT vid, '', MIN(day) FROM visitor_days GROUP BY vid ORDER BY MIN(day), vid");
 {

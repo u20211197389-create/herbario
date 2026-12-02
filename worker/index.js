@@ -213,6 +213,10 @@ const ensureSchema = (env) => {
       env.DB.prepare('CREATE TABLE IF NOT EXISTS registrations (id INTEGER PRIMARY KEY AUTOINCREMENT, firstName TEXT NOT NULL, lastName TEXT NOT NULL, email TEXT NOT NULL, createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS password_resets (tokenHash TEXT PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt INTEGER NOT NULL)'),
     ]);
+    for (const t of ['visits', 'visitor_days']) {
+      const cols = (await env.DB.prepare(`PRAGMA table_info(${t})`).all()).results;
+      if (!cols.some((c) => c.name === 'views')) await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN views INTEGER NOT NULL DEFAULT 0`).run();
+    }
     await env.DB.prepare("INSERT OR IGNORE INTO visitors (vid, device, firstDay) SELECT vid, '', MIN(day) FROM visitor_days GROUP BY vid ORDER BY MIN(day), vid").run();
     const regCols = new Set((await env.DB.prepare('PRAGMA table_info(registrations)').all()).results.map((c) => c.name));
     for (const [name, type] of REGISTRATION_COLUMNS) if (!regCols.has(name)) await env.DB.prepare(`ALTER TABLE registrations ADD COLUMN ${name} ${type}`).run();
@@ -262,11 +266,13 @@ const handleApi = async (request, env, url, ctx) => {
     // vid: código anónimo al azar que el navegador guarda para distinguir personas (no es un dato personal).
     const visitBody = await readJson(request, 1_000);
     const vid = String(visitBody.vid || '');
-    if (!(await blockedMinutes(env, `visit:${ip}`, 300))) {
+    // newVisit: primera página de la visita (sesión del navegador); cada carga suma una página vista.
+    const nv = visitBody.newVisit === false ? 0 : 1;
+    if (!(await blockedMinutes(env, `visit:${ip}`, 1500))) {
       const day = todayCO();
-      const stmts = [env.DB.prepare('INSERT INTO visits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1').bind(day)];
+      const stmts = [env.DB.prepare('INSERT INTO visits (day, count, views) VALUES (?, ?, 1) ON CONFLICT(day) DO UPDATE SET count = count + excluded.count, views = views + 1').bind(day, nv)];
       if (/^[a-f0-9]{16,40}$/.test(vid)) {
-        stmts.push(env.DB.prepare('INSERT INTO visitor_days (day, vid, count) VALUES (?, ?, 1) ON CONFLICT(day, vid) DO UPDATE SET count = count + 1').bind(day, vid));
+        stmts.push(env.DB.prepare('INSERT INTO visitor_days (day, vid, count, views) VALUES (?, ?, ?, 1) ON CONFLICT(day, vid) DO UPDATE SET count = count + excluded.count, views = views + 1').bind(day, vid, nv));
         stmts.push(env.DB.prepare('INSERT INTO visitors (vid, device, firstDay) VALUES (?, ?, ?) ON CONFLICT(vid) DO UPDATE SET device = excluded.device').bind(vid, deviceLabel(request.headers.get('User-Agent'), visitBody.browser), day));
       }
       await env.DB.batch(stmts);
@@ -414,12 +420,12 @@ const handleApi = async (request, env, url, ctx) => {
   if (route === '/api/admin/visitas' && method === 'GET') {
     if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar esta sección.');
     const today = todayCO();
-    const { results: days } = await env.DB.prepare('SELECT v.day, v.count, (SELECT COUNT(*) FROM visitor_days d WHERE d.day = v.day) AS people FROM visits v ORDER BY v.day DESC LIMIT 365').all();
-    const sum = await env.DB.prepare('SELECT COALESCE(SUM(count), 0) AS n FROM visits').first();
+    const { results: days } = await env.DB.prepare('SELECT v.day, v.count, v.views, (SELECT COUNT(*) FROM visitor_days d WHERE d.day = v.day) AS people FROM visits v ORDER BY v.day DESC LIMIT 365').all();
+    const sum = await env.DB.prepare('SELECT COALESCE(SUM(count), 0) AS n, COALESCE(SUM(views), 0) AS v FROM visits').first();
     const peopleSince = async (day) => (await env.DB.prepare('SELECT COUNT(DISTINCT vid) AS n FROM visitor_days WHERE day >= ?').bind(day).first()).n;
-    const { results: people } = await env.DB.prepare('SELECT d.vid, SUM(d.count) AS visits, COUNT(*) AS days, MIN(d.day) AS first, MAX(d.day) AS last, v.n AS number, v.device FROM visitor_days d LEFT JOIN visitors v ON v.vid = d.vid GROUP BY d.vid').all();
+    const { results: people } = await env.DB.prepare('SELECT d.vid, SUM(d.count) AS visits, SUM(d.views) AS views, COUNT(*) AS days, MIN(d.day) AS first, MAX(d.day) AS last, v.n AS number, v.device FROM visitor_days d LEFT JOIN visitors v ON v.vid = d.vid GROUP BY d.vid').all();
     const since = (await env.DB.prepare('SELECT MIN(day) AS d FROM visitor_days').first()).d;
-    return json(200, { total: sum.n, today, days, since, peopleToday: await peopleSince(today), people7: await peopleSince(daysBefore(today, 6)), people30: await peopleSince(daysBefore(today, 29)), peopleMonth: await peopleSince(`${today.slice(0, 7)}-01`), ...visitorSummary(people), visits: undefined, peopleTotal: people.length });
+    return json(200, { total: sum.n, today, days, since, peopleToday: await peopleSince(today), people7: await peopleSince(daysBefore(today, 6)), people30: await peopleSince(daysBefore(today, 29)), peopleMonth: await peopleSince(`${today.slice(0, 7)}-01`), ...visitorSummary(people), visits: undefined, totalViews: sum.v, peopleTotal: people.length });
   }
 
   const regMatch = route.match(/^\/api\/admin\/registros(?:\/(\d+))?$/);
