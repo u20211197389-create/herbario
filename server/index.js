@@ -4,7 +4,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, ROOT, UPLOAD_DIR, ENTITIES, insert, update, remove, list, clean, getSettings, saveSettings, publicData } from './db.js';
 import { mailConfigured, sendMail } from './mailer.js';
-import { buildDecisionMail } from './mailtext.js';
+import { buildDecisionMail, buildResetMail, buildRegistrationMail } from './mailtext.js';
+import { parseRegistration, todayCO } from './entities.js';
 import { hashPassword, verifyPassword, newToken, hashToken, passwordProblem } from './security.js';
 
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -13,12 +14,12 @@ const PORT = Number(process.env.PORT || 5173);
 const SECURE = process.env.HERBARIO_SECURE === '1';
 const SESSION_MS = 8 * 60 * 60 * 1000;
 // Rutas limpias del sitio público; todas entregan index.html y el navegador elige la vista.
-const PAGE_ROUTES = /^(especimenes|busqueda-avanzada|acerca|coleccion|cifras|servicios|tour-cientifico|biblioteca|publicaciones|contacto|publicaciones\/\d{1,9}|biblioteca\/\d{1,9}|ejemplar\/[\w.-]{1,20})$/;
+const PAGE_ROUTES = /^(especimenes|busqueda-avanzada|acerca|coleccion|cifras|servicios|tour-cientifico|biblioteca|publicaciones|contacto|consulta-coleccion|apoyo|tesis|registro|publicaciones\/\d{1,9}|biblioteca\/\d{1,9}|ejemplar\/[\w.-]{1,20})$/;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
+  '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.pdf': 'application/pdf',
 };
 
 const SECURITY_HEADERS = {
@@ -98,8 +99,20 @@ const imageType = (buf) => {
   if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return '.png';
   if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return '.jpg';
   if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return '.webp';
+  if (buf.length > 5 && buf.toString('ascii', 0, 5) === '%PDF-') return '.pdf';
   return null;
 };
+
+// Límite de intentos en memoria: como máximo «max» veces por IP dentro de «windowMs».
+const counters = new Map();
+const tooMany = (key, max, windowMs) => {
+  const now = Date.now();
+  const recent = (counters.get(key) || []).filter((t) => now - t < windowMs);
+  if (recent.length >= max) { counters.set(key, recent); return true; }
+  recent.push(now); counters.set(key, recent);
+  return false;
+};
+const RESET_MS = 60 * 60 * 1000;
 
 const parseId = (entity, raw) => {
   const id = decodeURIComponent(raw);
@@ -150,6 +163,55 @@ const handleApi = async (req, res, url) => {
     recent.push(now);
     imageRequestAttempts.set(ip, recent);
     return json(res, 201, { ok: true });
+  }
+
+  const origin = (process.env.PUBLIC_URL || `${SECURE ? 'https' : 'http'}://${req.headers.host || `${HOST}:${PORT}`}`).replace(/\/+$/, '');
+
+  // Contador de visitas: el sitio lo llama una vez por sesión del navegador.
+  if (route === '/api/visita' && method === 'POST') {
+    if (!tooMany(`visit:${ip}`, 30, 60 * 60 * 1000)) {
+      db.prepare('INSERT INTO visits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1').run(todayCO());
+    }
+    return json(res, 200, { ok: true });
+  }
+
+  // Registro de estudiantes desde el código QR (Formato 02).
+  if (route === '/api/registro' && method === 'POST') {
+    if (tooMany(`reg:${ip}`, 10, 60 * 60 * 1000)) throw new HttpError(429, 'Demasiados registros desde este equipo. Intente más tarde.');
+    const { value, error } = parseRegistration(await readJson(req, 5_000));
+    if (error) throw new HttpError(400, error);
+    db.prepare('INSERT INTO registrations (firstName, lastName, email) VALUES (?, ?, ?)').run(value.firstName, value.lastName, value.email);
+    if (mailConfigured()) sendMail(buildRegistrationMail(value)).catch((e) => console.error('Error enviando correo:', e.message));
+    return json(res, 201, { ok: true });
+  }
+
+  // Olvidé mi contraseña: se envía un enlace de 1 hora al correo de la cuenta. La respuesta no revela si existe.
+  if (route === '/api/password/olvido' && method === 'POST') {
+    if (tooMany(`forgot:${ip}`, 5, 60 * 60 * 1000)) throw new HttpError(429, 'Demasiados intentos. Intente de nuevo más tarde.');
+    if (!mailConfigured()) throw new HttpError(503, 'El envío de correos no está configurado. Pida a un administrador que le asigne una contraseña nueva desde «Usuarios».');
+    const who = String((await readJson(req, 2_000)).email || '').trim().toLowerCase().slice(0, 150);
+    const row = who && db.prepare('SELECT id, username, email FROM users WHERE lower(email) = ? OR lower(username) = ?').get(who, who);
+    const to = row && [row.email, row.username].find((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x || ''));
+    if (to) {
+      const token = newToken();
+      db.prepare('DELETE FROM password_resets WHERE userId = ? OR expiresAt < ?').run(row.id, Date.now());
+      db.prepare('INSERT INTO password_resets (tokenHash, userId, expiresAt) VALUES (?, ?, ?)').run(hashToken(token), row.id, Date.now() + RESET_MS);
+      try { await sendMail(buildResetMail(to, token, origin)); } catch (e) { console.error('Error enviando correo:', e.message); }
+    }
+    return json(res, 200, { ok: true });
+  }
+
+  if (route === '/api/password/restablecer' && method === 'POST') {
+    if (tooMany(`reset:${ip}`, 10, 60 * 60 * 1000)) throw new HttpError(429, 'Demasiados intentos. Intente de nuevo más tarde.');
+    const { token, password } = await readJson(req, 2_000);
+    const row = /^[a-f0-9]{64}$/.test(String(token || '')) && db.prepare('SELECT userId FROM password_resets WHERE tokenHash = ? AND expiresAt > ?').get(hashToken(token), Date.now());
+    if (!row) throw new HttpError(400, 'El enlace no es válido o ya venció. Solicite uno nuevo.');
+    const problem = passwordProblem(password);
+    if (problem) throw new HttpError(400, problem);
+    db.prepare('UPDATE users SET passwordHash = ? WHERE id = ?').run(hashPassword(password), row.userId);
+    db.prepare('DELETE FROM password_resets WHERE userId = ?').run(row.userId);
+    db.prepare('DELETE FROM sessions WHERE userId = ?').run(row.userId);
+    return json(res, 200, { ok: true });
   }
 
   if (route === '/api/imagen-acceso' && method === 'GET') {
@@ -208,7 +270,8 @@ const handleApi = async (req, res, url) => {
     }
     if (method === 'PUT') {
       if (user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede modificar esta sección.');
-      saveSettings(await readJson(req, 100_000)); return json(res, 200, getSettings());
+      try { saveSettings(await readJson(req, 100_000)); } catch (e) { throw e instanceof HttpError ? e : new HttpError(400, e.message); }
+      return json(res, 200, getSettings());
     }
   }
 
@@ -222,11 +285,31 @@ const handleApi = async (req, res, url) => {
     return json(res, 200, { ok: true });
   }
 
+  if (route === '/api/admin/visitas' && method === 'GET') {
+    if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar esta sección.');
+    const days = db.prepare('SELECT day, count FROM visits ORDER BY day DESC LIMIT 365').all().map((r) => ({ ...r }));
+    const total = db.prepare('SELECT COALESCE(SUM(count), 0) AS n FROM visits').get().n;
+    return json(res, 200, { total, today: todayCO(), days });
+  }
+
+  const regMatch = route.match(/^\/api\/admin\/registros(?:\/(\d+))?$/);
+  if (regMatch) {
+    if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar los registros.');
+    if (!regMatch[1] && method === 'GET') return json(res, 200, db.prepare('SELECT id, firstName, lastName, email, createdAt FROM registrations ORDER BY id DESC').all().map((r) => ({ ...r })));
+    if (regMatch[1] && method === 'DELETE') {
+      if (user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede eliminar registros.');
+      db.prepare('DELETE FROM registrations WHERE id = ?').run(Number(regMatch[1]));
+      return json(res, 200, { ok: true });
+    }
+  }
+
   if (route === '/api/admin/upload' && method === 'POST') {
     if (!['administrador', 'curador', 'pasante', 'auxiliar'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para subir imágenes.');
-    const body = await readBody(req, 3 * 1024 * 1024);
+    const body = await readBody(req, 10 * 1024 * 1024);
     const ext = imageType(body);
-    if (!ext) throw new HttpError(400, 'Solo se permiten imágenes PNG, JPG o WEBP.');
+    if (!ext) throw new HttpError(400, 'Solo se permiten imágenes PNG, JPG o WEBP, o documentos PDF.');
+    if (ext === '.pdf' && user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede subir documentos PDF.');
+    if (ext !== '.pdf' && body.length > 3 * 1024 * 1024) throw new HttpError(413, 'La imagen supera 3 MB.');
     const name = `${crypto.randomBytes(12).toString('hex')}${ext}`;
     fs.writeFileSync(path.join(UPLOAD_DIR, name), body);
     return json(res, 201, { url: `/uploads/${name}` });
@@ -249,7 +332,6 @@ const handleApi = async (req, res, url) => {
       const r = db.prepare("UPDATE image_requests SET status = ?, token = ?, expiresAt = ?, decidedAt = CURRENT_TIMESTAMP WHERE id = ?").run(status, token, expiresAt, id);
       if (!r.changes) throw new HttpError(404, 'Solicitud no encontrada.');
 
-      const origin = (process.env.PUBLIC_URL || `${SECURE ? 'https' : 'http'}://${req.headers.host || `${HOST}:${PORT}`}`).replace(/\/+$/, '');
       const mail = buildDecisionMail(kindRow, status, token, origin);
       let mailSent = false;
       let mailError = '';
@@ -308,7 +390,7 @@ const handleApi = async (req, res, url) => {
     return json(res, 200, { ok: true });
   }
 
-  const m = route.match(/^\/api\/admin\/(specimens|publications|library|members)(?:\/(bulk|[^/]+))?$/);
+  const m = route.match(/^\/api\/admin\/(specimens|publications|library|members|theses)(?:\/(bulk|[^/]+))?$/);
   if (m) {
     const entity = m[1];
     const sub = m[2];
@@ -394,7 +476,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/assets/js/data.js') {
       const d = publicData();
-      const js = `'use strict';\nconst herbariumSpecimens = ${JSON.stringify(d.specimens)};\nconst libraryItems = ${JSON.stringify(d.libraryItems)};\nconst publications = ${JSON.stringify(d.publications)};\nconst siteMembers = ${JSON.stringify(d.siteMembers)};\nconst siteSettings = ${JSON.stringify(d.siteSettings)};\n`
+      const js = `'use strict';\nconst herbariumSpecimens = ${JSON.stringify(d.specimens)};\nconst libraryItems = ${JSON.stringify(d.libraryItems)};\nconst publications = ${JSON.stringify(d.publications)};\nconst siteMembers = ${JSON.stringify(d.siteMembers)};\nconst siteSettings = ${JSON.stringify(d.siteSettings)};\nconst thesesItems = ${JSON.stringify(d.theses)};\n`
         .replace(/</g, '\\u003c');
       return send(res, 200, js, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' });
     }

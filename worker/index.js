@@ -1,10 +1,12 @@
-import { ENTITIES, SETTING_KEYS, clean, requiredError, passwordProblem } from '../server/entities.js';
-import { buildDecisionMail } from '../server/mailtext.js';
+import { ENTITIES, SETTING_KEYS, ROTATING_ROLES, columns, clean, requiredError, passwordProblem, settingProblem, parseRegistration, todayCO } from '../server/entities.js';
+import { buildDecisionMail, buildResetMail, buildRegistrationMail } from '../server/mailtext.js';
 import { mailConfigured, sendMail } from './mailer.js';
 
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const IMAGE_ACCESS_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_UPLOAD = 1_200_000;
+const MAX_PDF = 8 * 1024 * 1024;
+const RESET_MS = 60 * 60 * 1000;
 const CHUNK = 300_000; // caracteres base64 por fila (múltiplo de 4)
 const PBKDF2_ITERATIONS = 100_000;
 
@@ -135,8 +137,8 @@ const saveSettings = async (env, input) => {
   for (const k of SETTING_KEYS) {
     if (!(k in input)) continue;
     const v = String(input[k] ?? '').trim();
-    const max = k === 'tourText' || k === 'history' ? 20000 : k === 'tourImages' ? 5000 : ['history', 'terms', 'mission', 'founderText', 'aboutIntro', 'tariffs'].includes(k) ? 5000 : 500;
-    if (v.length > max) throw new HttpError(400, `El texto "${k}" es demasiado largo.`);
+    const problem = settingProblem(k, v);
+    if (problem) throw new HttpError(400, problem);
     if (k === 'founderPhoto' && v && !/^(https?:\/\/[^\s]+|\/uploads\/[A-Za-z0-9._-]+)$/i.test(v)) throw new HttpError(400, 'La foto debe ser un enlace http(s) o una imagen subida.');
     if (k === 'tourImages' && v && v.split(/\r?\n/).some((l) => !/^(https?:\/\/[^\s]+|\/uploads\/[A-Za-z0-9._-]+|\/assets\/img\/tour\/[A-Za-z0-9._-]+)$/i.test(l.trim()))) throw new HttpError(400, 'Cada imagen debe ser un enlace http(s) o una imagen subida.');
     if (k === 'mapLink' && v && v !== '-' && /^https?:/i.test(v) && !/^https:\/\/(www\.|maps\.)?google\.com\/maps/i.test(v)) throw new HttpError(400, 'El mapa debe ser un enlace de Google Maps (google.com/maps) o el nombre del lugar. Los enlaces cortos (maps.app.goo.gl) no sirven: abra el enlace y copie la dirección larga.');
@@ -146,14 +148,15 @@ const saveSettings = async (env, input) => {
 };
 
 const publicData = async (env) => {
-  const [specs, lib, publications, members, siteSettings] = await Promise.all([
-    list(env, 'specimens'), list(env, 'library'), list(env, 'publications'), list(env, 'members'), getSettings(env)]);
+  const [specs, lib, publications, members, theses, siteSettings] = await Promise.all([
+    list(env, 'specimens'), list(env, 'library'), list(env, 'publications'), list(env, 'members'), list(env, 'theses'), getSettings(env)]);
   const split = (v) => (v ? v.split(',').map((x) => x.trim()).filter(Boolean) : []);
   return {
     specimens: specs.map(({ hideImage, ...s }) => { const image = hideImage ? '' : s.image; return { ...s, image, hasImage: Boolean(s.image), isType: Boolean(s.isType) }; }),
     libraryItems: lib.map(({ contributors, subjects, ...r }) => ({ ...r, contributors: split(contributors), subjects: split(subjects) })),
     publications: publications,
-    siteMembers: members.map(({ id, position, ...r }) => r),
+    siteMembers: members.filter((m) => !m.hidden).map(({ id, position, hidden, ...r }) => r),
+    theses: theses.map(({ keywords, ...r }) => ({ ...r, keywords: split(keywords) })),
     siteSettings,
   };
 };
@@ -162,6 +165,7 @@ const imageType = (b) => {
   if (b.length > 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b[i] === v)) return ['.png', 'image/png'];
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return ['.jpg', 'image/jpeg'];
   if (b.length > 12 && String.fromCharCode(...b.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...b.subarray(8, 12)) === 'WEBP') return ['.webp', 'image/webp'];
+  if (b.length > 5 && String.fromCharCode(...b.subarray(0, 5)) === '%PDF-') return ['.pdf', 'application/pdf'];
   return null;
 };
 
@@ -196,7 +200,30 @@ const serveUpload = async (request, env, url) => {
   return respond(bytes, 200, { 'Content-Type': meta.type, 'Cache-Control': hidden ? 'private, no-store' : 'public, max-age=31536000, immutable' });
 };
 
-const handleApi = async (request, env, url) => {
+// Tablas y columnas agregadas después de la primera publicación: se crean solas una vez por instancia del Worker.
+let schemaReady = null;
+const ensureSchema = (env) => {
+  schemaReady ??= (async () => {
+    await env.DB.batch([
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS theses (id INTEGER PRIMARY KEY AUTOINCREMENT, ${columns(ENTITIES.theses).join(', ')})`),
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS visits (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0)'),
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS registrations (id INTEGER PRIMARY KEY AUTOINCREMENT, firstName TEXT NOT NULL, lastName TEXT NOT NULL, email TEXT NOT NULL, createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)'),
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS password_resets (tokenHash TEXT PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt INTEGER NOT NULL)'),
+    ]);
+    for (const e of Object.values(ENTITIES)) {
+      const have = new Set((await env.DB.prepare(`PRAGMA table_info(${e.table})`).all()).results.map((c) => c.name));
+      for (const fld of e.fields) {
+        if (have.has(fld.name)) continue;
+        await env.DB.prepare(`ALTER TABLE ${e.table} ADD COLUMN "${fld.name}" ${fld.type === 'int' || fld.type === 'bool' ? 'INTEGER' : 'TEXT'}`).run();
+        // Al aparecer la opción de ocultar integrantes, los perfiles rotativos quedan ocultos.
+        if (e.table === 'members' && fld.name === 'hidden') await env.DB.prepare(`UPDATE members SET hidden = 1 WHERE role IN (${ROTATING_ROLES.map(() => '?').join(',')})`).bind(...ROTATING_ROLES).run();
+      }
+    }
+  })().catch((e) => { schemaReady = null; throw e; });
+  return schemaReady;
+};
+
+const handleApi = async (request, env, url, ctx) => {
   const method = request.method;
   const route = url.pathname;
   const ip = request.headers.get('CF-Connecting-IP') || 'x';
@@ -220,6 +247,65 @@ const handleApi = async (request, env, url) => {
     await env.DB.prepare('INSERT INTO image_requests (catalogNumber, email, reason, kind) VALUES (?, ?, ?, ?)').bind(catalogNumber, email, reason, kind).run();
     await hit(env, `req:${ip}`, 60 * 60 * 1000);
     return json(201, { ok: true });
+  }
+
+  const origin = (env.PUBLIC_URL || url.origin).replace(/\/+$/, '');
+
+  // Contador de visitas: el sitio lo llama una vez por sesión del navegador.
+  if (route === '/api/visita' && method === 'POST') {
+    if (!(await blockedMinutes(env, `visit:${ip}`, 30))) {
+      await env.DB.batch([
+        env.DB.prepare('INSERT INTO visits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1').bind(todayCO()),
+      ]);
+      await hit(env, `visit:${ip}`, 60 * 60 * 1000);
+    }
+    return json(200, { ok: true });
+  }
+
+  // Registro de estudiantes desde el código QR (Formato 02).
+  if (route === '/api/registro' && method === 'POST') {
+    if (await blockedMinutes(env, `reg:${ip}`, 10)) throw new HttpError(429, 'Demasiados registros desde este equipo. Intente más tarde.');
+    const { value, error } = parseRegistration(await readJson(request, 5_000));
+    if (error) throw new HttpError(400, error);
+    await env.DB.prepare('INSERT INTO registrations (firstName, lastName, email) VALUES (?, ?, ?)').bind(value.firstName, value.lastName, value.email).run();
+    await hit(env, `reg:${ip}`, 60 * 60 * 1000);
+    if (mailConfigured(env)) ctx?.waitUntil(sendMail(env, buildRegistrationMail(value)).catch((e) => console.error('Error enviando correo:', e.message)));
+    return json(201, { ok: true });
+  }
+
+  // Olvidé mi contraseña: se envía un enlace de 1 hora al correo de la cuenta. La respuesta no revela si existe.
+  if (route === '/api/password/olvido' && method === 'POST') {
+    if (await blockedMinutes(env, `forgot:${ip}`, 5)) throw new HttpError(429, 'Demasiados intentos. Intente de nuevo más tarde.');
+    await hit(env, `forgot:${ip}`, 60 * 60 * 1000);
+    if (!mailConfigured(env)) throw new HttpError(503, 'El envío de correos no está configurado. Pida a un administrador que le asigne una contraseña nueva desde «Usuarios».');
+    const who = String((await readJson(request, 2_000)).email || '').trim().toLowerCase().slice(0, 150);
+    const row = who ? await env.DB.prepare('SELECT id, username, email FROM users WHERE lower(email) = ? OR lower(username) = ?').bind(who, who).first() : null;
+    const to = row && [row.email, row.username].find((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x || ''));
+    if (to) {
+      const token = newToken();
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM password_resets WHERE userId = ? OR expiresAt < ?').bind(row.id, Date.now()),
+        env.DB.prepare('INSERT INTO password_resets (tokenHash, userId, expiresAt) VALUES (?, ?, ?)').bind(await hashToken(token), row.id, Date.now() + RESET_MS),
+      ]);
+      try { await sendMail(env, buildResetMail(to, token, origin)); } catch (e) { console.error('Error enviando correo:', e.message); }
+    }
+    return json(200, { ok: true });
+  }
+
+  if (route === '/api/password/restablecer' && method === 'POST') {
+    if (await blockedMinutes(env, `reset:${ip}`, 10)) throw new HttpError(429, 'Demasiados intentos. Intente de nuevo más tarde.');
+    await hit(env, `reset:${ip}`, 60 * 60 * 1000);
+    const { token, password } = await readJson(request, 2_000);
+    const row = /^[a-f0-9]{64}$/.test(String(token || '')) ? await env.DB.prepare('SELECT userId FROM password_resets WHERE tokenHash = ? AND expiresAt > ?').bind(await hashToken(token), Date.now()).first() : null;
+    if (!row) throw new HttpError(400, 'El enlace no es válido o ya venció. Solicite uno nuevo.');
+    const problem = passwordProblem(password);
+    if (problem) throw new HttpError(400, problem);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET passwordHash = ? WHERE id = ?').bind(await hashPassword(password), row.userId),
+      env.DB.prepare('DELETE FROM password_resets WHERE userId = ?').bind(row.userId),
+      env.DB.prepare('DELETE FROM sessions WHERE userId = ?').bind(row.userId),
+    ]);
+    return json(200, { ok: true });
   }
 
   if (route === '/api/imagen-acceso' && method === 'GET') {
@@ -296,13 +382,33 @@ const handleApi = async (request, env, url) => {
     return json(200, { ok: true });
   }
 
+  if (route === '/api/admin/visitas' && method === 'GET') {
+    if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar esta sección.');
+    const { results: days } = await env.DB.prepare('SELECT day, count FROM visits ORDER BY day DESC LIMIT 365').all();
+    const sum = await env.DB.prepare('SELECT COALESCE(SUM(count), 0) AS n FROM visits').first();
+    return json(200, { total: sum.n, today: todayCO(), days });
+  }
+
+  const regMatch = route.match(/^\/api\/admin\/registros(?:\/(\d+))?$/);
+  if (regMatch) {
+    if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar los registros.');
+    if (!regMatch[1] && method === 'GET') return json(200, (await env.DB.prepare('SELECT id, firstName, lastName, email, createdAt FROM registrations ORDER BY id DESC').all()).results);
+    if (regMatch[1] && method === 'DELETE') {
+      if (user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede eliminar registros.');
+      await env.DB.prepare('DELETE FROM registrations WHERE id = ?').bind(Number(regMatch[1])).run();
+      return json(200, { ok: true });
+    }
+  }
+
   if (route === '/api/admin/upload' && method === 'POST') {
     if (!['administrador', 'curador', 'pasante', 'auxiliar'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para subir imágenes.');
     const raw = await request.arrayBuffer();
-    if (raw.byteLength > MAX_UPLOAD) throw new HttpError(413, 'La imagen supera 1,2 MB.');
+    if (raw.byteLength > MAX_PDF) throw new HttpError(413, 'El archivo supera 8 MB.');
     const bytes = new Uint8Array(raw);
     const kind = imageType(bytes);
-    if (!kind) throw new HttpError(400, 'Solo se permiten imágenes PNG, JPG o WEBP.');
+    if (!kind) throw new HttpError(400, 'Solo se permiten imágenes PNG, JPG o WEBP, o documentos PDF.');
+    if (kind[0] === '.pdf' && user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede subir documentos PDF.');
+    if (kind[0] !== '.pdf' && raw.byteLength > MAX_UPLOAD) throw new HttpError(413, 'La imagen supera 1,2 MB.');
     const name = `${hex(crypto.getRandomValues(new Uint8Array(12)))}${kind[0]}`;
     const b64 = toBase64(bytes);
     const stmts = [env.DB.prepare('INSERT INTO uploads (name, type) VALUES (?, ?)').bind(name, kind[1])];
@@ -327,7 +433,6 @@ const handleApi = async (request, env, url) => {
       const expiresAt = grant ? Date.now() + IMAGE_ACCESS_MS : null;
       await env.DB.prepare('UPDATE image_requests SET status = ?, token = ?, expiresAt = ?, decidedAt = CURRENT_TIMESTAMP WHERE id = ?').bind(status, token, expiresAt, id).run();
 
-      const origin = (env.PUBLIC_URL || url.origin).replace(/\/+$/, '');
       const mail = buildDecisionMail(row, status, token, origin);
       let mailSent = false;
       let mailError = '';
@@ -386,7 +491,7 @@ const handleApi = async (request, env, url) => {
     return json(200, { ok: true });
   }
 
-  const m = route.match(/^\/api\/admin\/(specimens|publications|library|members)(?:\/(bulk|[^/]+))?$/);
+  const m = route.match(/^\/api\/admin\/(specimens|publications|library|members|theses)(?:\/(bulk|[^/]+))?$/);
   if (m) {
     const entity = m[1];
     const sub = m[2];
@@ -454,14 +559,15 @@ const handleApi = async (request, env, url) => {
 };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
-      if (url.pathname.startsWith('/api/')) return await handleApi(request, env, url);
+      if (url.pathname.startsWith('/api/') || url.pathname === '/assets/js/data.js') await ensureSchema(env);
+      if (url.pathname.startsWith('/api/')) return await handleApi(request, env, url, ctx);
       if (request.method !== 'GET' && request.method !== 'HEAD') throw new HttpError(405, 'Método no permitido.');
       if (url.pathname === '/assets/js/data.js') {
         const d = await publicData(env);
-        const js = `'use strict';\nconst herbariumSpecimens = ${JSON.stringify(d.specimens)};\nconst libraryItems = ${JSON.stringify(d.libraryItems)};\nconst publications = ${JSON.stringify(d.publications)};\nconst siteMembers = ${JSON.stringify(d.siteMembers)};\nconst siteSettings = ${JSON.stringify(d.siteSettings)};\n`
+        const js = `'use strict';\nconst herbariumSpecimens = ${JSON.stringify(d.specimens)};\nconst libraryItems = ${JSON.stringify(d.libraryItems)};\nconst publications = ${JSON.stringify(d.publications)};\nconst siteMembers = ${JSON.stringify(d.siteMembers)};\nconst siteSettings = ${JSON.stringify(d.siteSettings)};\nconst thesesItems = ${JSON.stringify(d.theses)};\n`
           .replace(/</g, '\\u003c');
         return respond(js, 200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
       }

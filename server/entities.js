@@ -28,11 +28,51 @@ export const ENTITIES = {
   },
   members: {
     table: 'members', key: 'id', order: 'position, id',
-    fields: [f('role', 'text', 100), f('name', 'text', 150), f('functionText', 'text', 600), f('photo', 'url', 500), f('position', 'int')],
+    fields: [f('role', 'text', 100), f('name', 'text', 150), f('functionText', 'text', 600), f('photo', 'url', 500), f('position', 'int'), f('hidden', 'bool')],
+  },
+  theses: {
+    table: 'theses', key: 'id', order: 'year DESC, title COLLATE NOCASE',
+    fields: [
+      f('title', 'text', 300), f('author', 'text', 200), f('year', 'text', 10), f('program', 'text', 150), f('level', 'text', 60),
+      f('advisor', 'text', 200), f('abstract', 'text', 3000), f('keywords', 'list', 500), f('file', 'url', 500),
+    ],
   },
 };
 
-export const SETTING_KEYS = ['aboutIntro', 'mission', 'founderText', 'founderPhoto', 'history', 'terms', 'phone', 'address', 'tourText', 'tourImages', 'mapLink', 'tariffs'];
+export const SETTING_KEYS = ['aboutIntro', 'mission', 'vision', 'founderText', 'founderPhoto', 'history', 'terms', 'phone', 'address', 'tourText', 'tourImages', 'mapLink', 'tariffs',
+  'tariffsVisible', 'nomenVisible', 'staffImages', 'contactName', 'contactRole', 'contactEmail'];
+
+// Integrantes que se ocultan al crear la columna «hidden»: son perfiles rotativos.
+export const ROTATING_ROLES = ['Auxiliar de colección', 'Investigadores y estudiantes'];
+
+// Límite y validación de cada texto del sitio; lo usan el servidor Node y el Worker.
+const LINK_RE = /^(https?:\/\/[^\s]+|\/uploads\/[A-Za-z0-9._-]+)$/i;
+const GALLERY_RE = /^(https?:\/\/[^\s]+|\/uploads\/[A-Za-z0-9._-]+|\/assets\/img\/(tour|personal)\/[A-Za-z0-9._-]+)$/i;
+export const settingProblem = (k, v) => {
+  const max = ['tourText', 'history'].includes(k) ? 20000
+    : ['tourImages', 'staffImages', 'terms', 'mission', 'vision', 'founderText', 'aboutIntro', 'tariffs'].includes(k) ? 6000 : 500;
+  if (v.length > max) return `El texto "${k}" es demasiado largo.`;
+  if (k === 'founderPhoto' && v && !LINK_RE.test(v)) return 'La foto debe ser un enlace http(s) o una imagen subida.';
+  if ((k === 'tourImages' || k === 'staffImages') && v && v.split(/\r?\n/).some((l) => !GALLERY_RE.test(l.trim()))) return 'Cada imagen debe ser un enlace http(s) o una imagen subida.';
+  if (k === 'mapLink' && v && v !== '-' && /^https?:/i.test(v) && !/^https:\/\/(www\.|maps\.)?google\.com\/maps/i.test(v)) return 'El mapa debe ser un enlace de Google Maps (google.com/maps) o el nombre del lugar. Los enlaces cortos (maps.app.goo.gl) no sirven: abra el enlace y copie la dirección larga.';
+  if (k === 'contactEmail' && v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'El correo de contacto no es válido.';
+  if ((k === 'tariffsVisible' || k === 'nomenVisible') && v && v !== '1') return 'Valor no válido.';
+  return null;
+};
+
+// Registro de estudiantes (formulario del código QR).
+export const parseRegistration = (b) => {
+  const firstName = String(b.firstName || '').trim().replace(/\s+/g, ' ');
+  const lastName = String(b.lastName || '').trim().replace(/\s+/g, ' ');
+  const email = String(b.email || '').trim().toLowerCase();
+  if (firstName.length < 2 || firstName.length > 80) return { error: 'Escriba su nombre (entre 2 y 80 caracteres).' };
+  if (lastName.length < 2 || lastName.length > 80) return { error: 'Escriba su apellido (entre 2 y 80 caracteres).' };
+  if (email.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: 'Escriba un correo electrónico válido.' };
+  return { value: { firstName, lastName, email } };
+};
+
+// Fecha de hoy en Colombia (UTC-5), para el contador de visitas.
+export const todayCO = (now = Date.now()) => new Date(now - 5 * 3600 * 1000).toISOString().slice(0, 10);
 
 export const DEFAULT_MEMBERS = [
   ['Director(a)', 'Nombre pendiente', 'dirige el herbario, autoriza los servicios y representa a la colección ante la universidad.'],
@@ -78,5 +118,6 @@ export const requiredError = (entityName, value) => {
   if (entityName === 'publications' && !value.name) return 'El nombre es obligatorio.';
   if (entityName === 'library' && !value.title) return 'El título es obligatorio.';
   if (entityName === 'members' && !value.role) return 'El cargo es obligatorio.';
+  if (entityName === 'theses' && !value.title) return 'El título es obligatorio.';
   return null;
 };

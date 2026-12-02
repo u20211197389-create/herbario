@@ -54,8 +54,8 @@ const SECTIONS = {
     ],
   },
   publications: {
-    title: 'Publicaciones', singular: 'publicación', key: 'id',
-    hint: 'Aparecen en la página pública «Publicaciones».',
+    title: 'Novedades', singular: 'novedad', key: 'id',
+    hint: 'Aparecen en la página pública «Novedades» (Servicios → Ver novedades).',
     columns: ['name', 'url', 'description'],
     fields: [F('name', 'Nombre', { required: true, wide: true }), F('url', 'Enlace (https://…)', { wide: true }),
       F('description', 'Descripción', { type: 'area', wide: true }), F('image', 'Portada', { type: 'image', wide: true })],
@@ -72,10 +72,20 @@ const SECTIONS = {
   },
   members: {
     title: 'Integrantes', singular: 'integrante', key: 'id',
-    hint: 'Aparecen en «Acerca → Integrantes del herbario», ordenados por la posición.',
-    columns: ['position', 'role', 'name', 'functionText'],
+    hint: 'Aparecen en «Acerca → Integrantes del herbario», ordenados por la posición. Marque «Ocultar al público» para quitar un integrante del sitio sin borrarlo (por ejemplo, los perfiles rotativos de auxiliares y estudiantes).',
+    columns: ['position', 'role', 'name', 'hidden'],
     fields: [F('role', 'Cargo', { required: true }), F('name', 'Nombre'), F('position', 'Posición (1, 2, 3…)', { type: 'int' }),
-      F('functionText', 'Función', { type: 'area', wide: true }), F('photo', 'Foto', { type: 'image', wide: true })],
+      F('functionText', 'Función', { type: 'area', wide: true }), F('photo', 'Foto', { type: 'image', wide: true }),
+      F('hidden', 'Ocultar al público', { type: 'bool' })],
+  },
+  theses: {
+    title: 'Repositorio de tesis', singular: 'trabajo de grado', key: 'id',
+    hint: 'Aparecen en la página pública «Repositorio de tesis» (Servicios → Ver las tesis). El documento puede ser un PDF subido aquí (máximo 8 MB) o un enlace al repositorio institucional.',
+    columns: ['year', 'title', 'author', 'program'],
+    fields: [F('title', 'Título', { required: true, wide: true }), F('author', 'Autor(es)'), F('year', 'Año'),
+      F('program', 'Programa académico'), F('level', 'Nivel', { options: ['', 'Pregrado', 'Especialización', 'Maestría', 'Doctorado'] }),
+      F('advisor', 'Director(a)'), F('abstract', 'Resumen', { type: 'area', wide: true, max: 3000 }),
+      F('keywords', 'Palabras clave (separadas por comas)', { wide: true }), F('file', 'Documento (PDF o enlace)', { type: 'file', wide: true })],
   },
 };
 
@@ -145,6 +155,24 @@ const imageField = (field, value) => {
   return el('div', { class: 'wide image-field' }, el('label', {}, field.label, input), file, preview);
 };
 
+// Documento PDF: se sube tal cual (sin reducir) o se pega un enlace.
+const fileField = (field, value) => {
+  const input = el('input', { name: field.name, value: value || '', maxLength: 500, placeholder: '/uploads/… o https://…' });
+  const open = el('a', { href: value || '#', target: '_blank', rel: 'noopener', hidden: !value }, 'Abrir documento');
+  input.addEventListener('change', () => { open.href = input.value; open.hidden = !input.value; });
+  const file = el('input', { type: 'file', accept: 'application/pdf', onchange: async () => {
+    const f = file.files[0];
+    if (!f) return;
+    try {
+      if (f.size > 8 * 1024 * 1024) throw new Error('El PDF supera 8 MB. Comprímalo o use un enlace al repositorio institucional.');
+      toast('Subiendo documento…');
+      const { url } = await api('POST', '/api/admin/upload', undefined, await f.arrayBuffer());
+      input.value = url; open.href = url; open.hidden = false; toast('Documento subido. Pulse «Guardar».');
+    } catch (e) { fail(e); }
+  } });
+  return el('div', { class: 'wide image-field' }, el('label', {}, field.label, input), file, open);
+};
+
 const openForm = (section, record, onSaved) => {
   const editing = Boolean(record);
   const inputs = {};
@@ -153,6 +181,7 @@ const openForm = (section, record, onSaved) => {
     const v = record ? record[f.name] : '';
     let node;
     if (f.type === 'image') { grid.append(imageField(f, v)); inputs[f.name] = () => grid.querySelector(`[name="${f.name}"]`).value; continue; }
+    if (f.type === 'file') { grid.append(fileField(f, v)); inputs[f.name] = () => grid.querySelector(`[name="${f.name}"]`).value; continue; }
     if (f.type === 'bool') {
       const cb = el('input', { type: 'checkbox', name: f.name, checked: Boolean(v) });
       node = el('label', { class: 'check' }, cb, f.label); inputs[f.name] = () => cb.checked;
@@ -161,7 +190,7 @@ const openForm = (section, record, onSaved) => {
       if (f.options) {
         inp = el('select', { name: f.name }, ...(f.options.includes(v) || !v ? f.options : [v, ...f.options]).map((o) => el('option', { value: o, textContent: o || '—' })));
         inp.value = v || f.options[0];
-      } else if (f.type === 'area') inp = el('textarea', { name: f.name, value: v ?? '', maxLength: 1000 });
+      } else if (f.type === 'area') inp = el('textarea', { name: f.name, value: v ?? '', maxLength: f.max || 1000 });
       else inp = el('input', { name: f.name, value: v ?? '', type: f.type === 'int' ? 'number' : 'text', maxLength: 500, required: f.required, readOnly: editing && f.lockOnEdit });
       node = el('label', { class: f.wide ? 'wide' : '' }, f.label, inp); inputs[f.name] = () => inp.value;
     }
@@ -266,12 +295,46 @@ const renderEntity = async (entity) => {
 };
 
 const ABOUT_FIELDS = [
-  ['aboutIntro', 'Introducción (párrafo inicial)', 'area'],
+  ['aboutIntro', 'Presentación (Acerca del Herbario SURCO)', 'area'],
+  ['staffImages', 'Fotos giratorias del personal', 'gallery'],
+  ['mission', 'Misión', 'area'], ['vision', 'Visión', 'area'],
   ['history', 'Reseña histórica', 'area'], ['terms', 'Términos de uso', 'area'],
 ];
 const CONTACT_FIELDS = [
+  ['contactName', 'Persona de contacto (nombre)', 'text'], ['contactRole', 'Cargo', 'text'], ['contactEmail', 'Correo electrónico', 'text'],
   ['address', 'Dirección', 'text'], ['mapLink', 'Mapa', 'map'],
 ];
+
+// Galería editable (fotos del tour o del personal): agregar, quitar y ordenar.
+const galleryField = (images, emptyText) => {
+  const grid = el('div', { class: 'tour-admin-grid' });
+  const draw = () => {
+    grid.replaceChildren(...images.map((src, i) => el('figure', {},
+      el('img', { src, alt: `Foto ${i + 1}`, loading: 'lazy' }),
+      isAdmin() ? el('div', { class: 'tour-admin-actions' },
+        el('button', { class: 'btn small', type: 'button', title: 'Mover antes', disabled: i === 0, onclick: () => { [images[i - 1], images[i]] = [images[i], images[i - 1]]; draw(); } }, '←'),
+        el('button', { class: 'btn small', type: 'button', title: 'Mover después', disabled: i === images.length - 1, onclick: () => { [images[i + 1], images[i]] = [images[i], images[i + 1]]; draw(); } }, '→'),
+        el('button', { class: 'btn small danger', type: 'button', onclick: () => { images.splice(i, 1); draw(); } }, 'Eliminar')) : null)));
+    if (!images.length) grid.append(el('p', { class: 'hint' }, emptyText));
+  };
+  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, disabled: !isAdmin(), onchange: async () => {
+    try {
+      for (const f of file.files) {
+        const { url } = await api('POST', '/api/admin/upload', undefined, await shrinkImage(f));
+        images.push(url);
+      }
+      draw();
+    } catch (e) { fail(e); }
+    file.value = '';
+  } });
+  draw();
+  return { wrap: el('div', {}, grid, el('label', {}, 'Agregar imágenes', file)), get: () => images.join('\n') };
+};
+
+// Texto de la página pública con párrafos (<p>) y subtítulos (<h4>) convertido al formato del panel.
+const nodeToText = (n) => (n.querySelector('p, h4, blockquote')
+  ? [...n.children].map((c) => (c.tagName === 'H4' ? '## ' : c.tagName === 'BLOCKQUOTE' ? '> ' : '') + c.textContent.trim().replace(/\s+/g, ' ')).join('\n\n')
+  : n.textContent.trim());
 
 const mapPreviewSrc = (value) => {
   const v = (value || '').trim() || 'Universidad Surcolombiana sede Neiva';
@@ -338,12 +401,12 @@ const renderSettings = (title, hint, fields, extra) => async () => {
       const doc = new DOMParser().parseFromString(await (await fetch('/')).text(), 'text/html');
       for (const [k] of fields) {
         const n = doc.querySelector('[data-setting="' + k + '"]');
-        if (!data[k] && n && !n.classList.contains('pending')) data[k] = n.textContent.trim();
+        if (!data[k] && n && !n.classList.contains('pending')) data[k] = nodeToText(n);
       }
     } catch { /* se deja vacío */ }
   }
   if (!isAdmin()) {
-    const cards = fields.map(([key, label]) => el('div', { class: 'card' }, el('h3', {}, label), el('p', {}, data[key] || 'Sin información.')));
+    const cards = fields.filter(([, , type]) => type !== 'gallery').map(([key, label]) => el('div', { class: 'card' }, el('h3', {}, label), el('p', { class: 'pre' }, data[key] || 'Sin información.')));
     $('panel').replaceChildren(el('h2', {}, title), el('p', { class: 'hint' }, hint), extra ? extra() : '', ...cards);
     return;
   }
@@ -352,9 +415,15 @@ const renderSettings = (title, hint, fields, extra) => async () => {
   for (const [key, label, type] of fields) {
     if (type === 'map') { const m = mapField(key, label, data[key]); form.append(m.wrap); inputs[key] = m.get; continue; }
     if (type === 'image') { form.append(imageField({ name: key, label }, data[key])); inputs[key] = () => form.querySelector(`[name="${key}"]`).value; continue; }
-    const inp = type === 'area' ? el('textarea', { value: data[key] || '', maxLength: 5000 }) : el('input', { value: data[key] || '', maxLength: 500 });
+    if (type === 'gallery') {
+      const g = galleryField((data[key] || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean), 'Sin fotos: el carrusel no aparece en la página pública.');
+      form.append(el('div', { class: 'gallery-field' }, el('h3', {}, label), el('p', { class: 'hint' }, 'Se muestran como fotos giratorias en «Acerca», igual que en el Tour científico. Agregue, quite u ordene las fotos y pulse «Guardar».'), g.wrap));
+      inputs[key] = g.get; continue;
+    }
+    const inp = type === 'area' ? el('textarea', { value: data[key] || '', maxLength: 6000, rows: 8 }) : el('input', { value: data[key] || '', maxLength: 500 });
     form.append(el('label', {}, label, inp)); inputs[key] = () => inp.value;
   }
+  if (fields.some(([, , type]) => type === 'area')) form.prepend(el('p', { class: 'hint' }, 'En los textos largos, separe los párrafos con una línea en blanco. Una línea que empiece con «## » es un subtítulo y una que empiece con «> » es un recuadro destacado.'));
   form.append(el('div', { class: 'row' }, el('button', { class: 'btn', type: 'submit' }, 'Guardar')));
   form.onsubmit = async (ev) => {
     ev.preventDefault();
@@ -364,7 +433,7 @@ const renderSettings = (title, hint, fields, extra) => async () => {
 };
 const isCoord = (v) => /^\s*-?\d+(?:[.,]\d+)?\s*°/.test(v || '') || /^-?\d+[.,]\d+$/.test((v || '').trim());
 const renderCifras = async () => {
-  const rows = await api('GET', '/api/admin/specimens');
+  const [rows, visits] = await Promise.all([api('GET', '/api/admin/specimens'), api('GET', '/api/admin/visitas').catch(() => null)]);
   const pct = (n) => (rows.length ? `${Math.round((n / rows.length) * 100)}%` : '0%');
   const distinct = (k) => new Set(rows.map((r) => r[k]).filter(Boolean)).size;
   const stat = (n, label) => el('div', { class: 'stat' }, el('b', {}, String(n)), label);
@@ -374,7 +443,30 @@ const renderCifras = async () => {
       stat(rows.length, 'Registros'), stat(distinct('family'), 'Familias'), stat(distinct('genus'), 'Géneros'),
       stat(distinct('scientificName'), 'Nombres científicos'), stat(rows.filter((r) => r.isType).length, 'Ejemplares tipo'),
       stat(pct(rows.filter((r) => r.rank === 'Especie').length), 'Determinados'),
-      stat(pct(rows.filter((r) => isCoord(r.originalLatitude) && isCoord(r.originalLongitude)).length), 'Georreferenciados')));
+      stat(pct(rows.filter((r) => isCoord(r.originalLatitude) && isCoord(r.originalLongitude)).length), 'Georreferenciados')),
+    visits ? visitsCard(visits) : '');
+};
+
+// Contador de visitantes del sitio público: una visita por sesión del navegador.
+const visitsCard = ({ total, today, days }) => {
+  const byDay = new Map(days.map((d) => [d.day, d.count]));
+  const shift = (n) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+  const sumLast = (n) => Array.from({ length: n }, (_, i) => byDay.get(shift(i)) || 0).reduce((a, b) => a + b, 0);
+  const month = today.slice(0, 7);
+  const thisMonth = days.filter((d) => d.day.startsWith(month)).reduce((a, d) => a + d.count, 0);
+  const last30 = Array.from({ length: 30 }, (_, i) => shift(29 - i));
+  const max = Math.max(1, ...last30.map((d) => byDay.get(d) || 0));
+  const stat = (n, label) => el('div', { class: 'stat' }, el('b', {}, String(n)), label);
+  const bars = last30.map((d) => {
+    const n = byDay.get(d) || 0;
+    const bar = el('span', { title: `${d}: ${n} visita${n === 1 ? '' : 's'}` });
+    bar.style.height = `${Math.max(2, Math.round((n / max) * 100))}%`;
+    return bar;
+  });
+  return el('div', { class: 'card' }, el('h3', {}, 'Contador de visitantes'),
+    el('p', { class: 'hint' }, 'Visitas al sitio público. Cada persona cuenta una vez por sesión del navegador; las visitas a la copia de GitHub Pages no se cuentan.'),
+    el('div', { class: 'stats' }, stat(sumLast(1), 'Hoy'), stat(sumLast(7), 'Últimos 7 días'), stat(thisMonth, 'Este mes'), stat(sumLast(30), 'Últimos 30 días'), stat(total, 'Total')),
+    el('p', { class: 'hint' }, `Últimos 30 días (del ${last30[0]} al ${today}):`), el('div', { class: 'visit-chart', role: 'img', ariaLabel: 'Visitas de los últimos 30 días' }, ...bars));
 };
 
 const renderUsers = async () => {
@@ -453,7 +545,12 @@ const renderRequests = async () => {
     el('div', { class: 'row' },
       el('label', {}, 'Mostrar ', el('select', { onchange: (ev) => { requestFilter = ev.target.value; renderRequests().catch(fail); } },
         ...[['todas', 'Todas'], ['descarga', 'Solicitudes de descarga'], ['imagen', 'Solicitudes de imagen']].map(([v, l]) => el('option', { value: v, selected: v === requestFilter }, l)))),
-      el('strong', {}, `Pendientes: ${pending} · Total: ${all.length}`)),
+      el('strong', {}, `Pendientes: ${pending} · Total: ${all.length}`),
+      el('button', { class: 'btn ghost', type: 'button', disabled: !rows.length, onclick: () => {
+        const head = ['Fecha', 'Tipo', 'Ejemplar', 'Correo', 'Motivo', 'Estado', 'Fecha de respuesta'];
+        const data = rows.map((r) => [r.createdAt, r.kind === 'descarga' ? 'Descarga' : 'Imagen', r.catalogNumber, r.email, r.reason, r.status, r.decidedAt || '']);
+        download(`solicitudes-${new Date().toISOString().slice(0, 10)}.csv`, [head, ...data].map((row) => row.map((v) => csvCell(String(v ?? ''))).join(',')).join('\n'));
+      } }, 'Descargar solicitudes (CSV)')),
       el('p', {}, 'Al aprobar o rechazar, el sistema envía un correo al solicitante (si el SMTP está configurado; si no, se abre su programa de correo con el mensaje listo). Imagen: el correo incluye un enlace privado válido 7 días. Descarga: envíe usted el archivo en un mensaje aparte.'),
     rows.length ? el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Fecha', 'Ejemplar', 'Correo', 'Motivo', 'Estado', 'Enlace', ''].map((h) => el('th', {}, h)))), body)) : el('p', {}, 'No hay solicitudes.'));
 };
@@ -481,32 +578,25 @@ const renderServices = async () => {
     } catch { /* sin contenido inicial */ }
   }
   const tariffArea = el('textarea', { class: 'tour-text tariff-text', value: tariffs, maxLength: 5000, rows: 8, disabled: !isAdmin() });
-  const grid = el('div', { class: 'tour-admin-grid' });
-  const draw = () => {
-    grid.replaceChildren(...images.map((src, i) => el('figure', {},
-      el('img', { src, alt: `Foto ${i + 1}`, loading: 'lazy' }),
-      isAdmin() ? el('div', { class: 'tour-admin-actions' },
-        el('button', { class: 'btn small', type: 'button', title: 'Mover antes', disabled: i === 0, onclick: () => { [images[i - 1], images[i]] = [images[i], images[i - 1]]; draw(); } }, '←'),
-        el('button', { class: 'btn small', type: 'button', title: 'Mover después', disabled: i === images.length - 1, onclick: () => { [images[i + 1], images[i]] = [images[i], images[i + 1]]; draw(); } }, '→'),
-        el('button', { class: 'btn small danger', type: 'button', onclick: () => { images.splice(i, 1); draw(); } }, 'Eliminar')) : null)));
-    if (!images.length) grid.append(el('p', { class: 'hint' }, 'Sin imágenes: la página pública mostrará las fotos originales del tour.'));
+  const gallery = galleryField(images, 'Sin imágenes: la página pública mostrará las fotos originales del tour.');
+  const check = (key, label) => {
+    const cb = el('input', { type: 'checkbox', checked: data[key] === '1', disabled: !isAdmin() });
+    return { node: el('label', { class: 'check' }, cb, label), get: () => (cb.checked ? '1' : '') };
   };
-  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, disabled: !isAdmin(), onchange: async () => {
-    try {
-      for (const f of file.files) {
-        const { url } = await api('POST', '/api/admin/upload', undefined, await shrinkImage(f));
-        images.push(url);
-      }
-      draw();
-    } catch (e) { fail(e); }
-    file.value = '';
-  } });
-  draw();
+  const showTariffs = check('tariffsVisible', 'Mostrar la tabla de tarifas en la página «Servicios»');
+  const showNomen = check('nomenVisible', 'Mostrar la «Actualización nomenclatural» en la página «Colección»');
   const save = isAdmin() ? el('button', { class: 'btn', type: 'button', onclick: async () => {
-    try { await api('PUT', '/api/admin/settings', { tourText: area.value, tourImages: images.join('\n'), tariffs: tariffArea.value }); toast('Guardado.'); } catch (e) { fail(e); }
+    try {
+      await api('PUT', '/api/admin/settings', { tourText: area.value, tourImages: gallery.get(), tariffs: tariffArea.value, tariffsVisible: showTariffs.get(), nomenVisible: showNomen.get() });
+      toast('Guardado.');
+    } catch (e) { fail(e); }
   } }, 'Guardar cambios') : null;
   $('panel').replaceChildren(el('h2', {}, 'Servicios'),
-    el('p', { class: 'hint' }, 'Tabla de tarifas de la página «Servicios» y contenido de la página «Tour científico» (Servicios → Ver el tour).'),
+    el('p', { class: 'hint' }, 'Visibilidad de las tablas, tarifas de la página «Servicios» y contenido de la página «Tour científico» (Servicios → Ver el tour).'),
+    el('div', { class: 'card' },
+      el('h3', {}, 'Visibilidad en el sitio público'),
+      el('p', { class: 'hint' }, 'Las tablas quedan ocultas mientras no se marquen. Marque la de tarifas cuando se definan los valores.'),
+      showTariffs.node, showNomen.node),
     el('div', { class: 'card' },
       el('h3', {}, 'Tarifas'),
       el('p', { class: 'hint' }, 'Una fila por línea y las columnas separadas con «|». La primera línea son los encabezados (la primera columna puede quedar vacía). Ejemplo: «Consulta de la colección (por día) | $10.000 | $15.000». Si se deja vacío, la página muestra la tabla original.'),
@@ -518,13 +608,94 @@ const renderServices = async () => {
     el('div', { class: 'card' },
       el('h3', {}, 'Imágenes del carrusel'),
       el('p', { class: 'hint' }, 'Agregue fotos, elimine las que no quiera y cambie el orden con las flechas. Recuerde pulsar «Guardar cambios».'),
-      grid, el('label', {}, 'Agregar imágenes', file)),
+      gallery.wrap),
     el('div', { class: 'row' }, save));
 };
+// ---------- Registro de visitantes con código QR (Formato 02) ----------
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmtDate = (v) => (v ? new Date(`${String(v).replace(' ', 'T')}Z`).toLocaleString('es-CO', { timeZone: 'America/Bogota', dateStyle: 'short', timeStyle: 'short' }) : '');
+
+// Dibuja el código QR en un canvas (librería qrcode.js incluida en el panel).
+const qrCanvas = (text, scale = 8) => {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  const margin = 4;
+  const canvas = el('canvas', { class: 'qr-canvas', width: (n + margin * 2) * scale, height: (n + margin * 2) * scale });
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#000';
+  for (let r = 0; r < n; r += 1) for (let c = 0; c < n; c += 1) if (qr.isDark(r, c)) ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+  return canvas;
+};
+
+// Formato 02: documento de Word con la lista de registros (o vacío, como plantilla para imprimir).
+const formato02 = (rows, title) => {
+  const filled = rows.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.firstName)}</td><td>${escapeHtml(r.lastName)}</td><td>${escapeHtml(r.email)}</td><td>${escapeHtml(fmtDate(r.createdAt))}</td><td></td></tr>`);
+  const empty = Array.from({ length: rows.length ? 0 : 20 }, (_, i) => `<tr><td>${i + 1}</td><td></td><td></td><td></td><td></td><td></td></tr>`);
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Formato 02</title>
+<style>@page{size:29.7cm 21cm;margin:1.5cm}body{font-family:Arial,sans-serif;font-size:10pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:4pt 6pt}th{background:#8b1a1a;color:#fff}.head td{border:1px solid #000;text-align:center;font-weight:bold}</style></head><body>
+<table class="head" border="1" cellspacing="0" cellpadding="6" width="100%"><tr><td rowspan="2" width="30%">UNIVERSIDAD SURCOLOMBIANA<br>HERBARIO SURCO</td><td>FORMATO 02</td><td width="22%">Versión 1</td></tr><tr><td>REGISTRO DE VISITANTES Y ESTUDIANTES</td><td>Fecha: ${new Date().toLocaleDateString('es-CO', { timeZone: 'America/Bogota' })}</td></tr></table>
+<p>${escapeHtml(title)}</p>
+<table border="1" cellspacing="0" cellpadding="5" width="100%"><tr><th width="5%" bgcolor="#8b1a1a">N.º</th><th width="17%" bgcolor="#8b1a1a">Nombre</th><th width="17%" bgcolor="#8b1a1a">Apellido</th><th width="25%" bgcolor="#8b1a1a">Correo electrónico</th><th width="16%" bgcolor="#8b1a1a">Fecha y hora de registro</th><th width="20%" bgcolor="#8b1a1a">Firma</th></tr>${[...filled, ...empty].join('')}</table>
+<p style="margin-top:24pt">Total de registros: ${rows.length || '____'}</p><p>Responsable: ______________________________ Firma: ______________________</p></body></html>`;
+};
+const downloadDoc = (name, html) => {
+  const a = el('a', { href: URL.createObjectURL(new Blob(['\uFEFF', html], { type: 'application/msword' })), download: name });
+  document.body.append(a); a.click(); a.remove();
+};
+
+const renderRegistros = async () => {
+  const all = await api('GET', '/api/admin/registros');
+  const url = `${location.origin}/registro/`;
+  const canvas = qrCanvas(url);
+  const from = el('input', { type: 'date' });
+  const to = el('input', { type: 'date' });
+  const search = el('input', { type: 'search', placeholder: 'Buscar por nombre o correo…' });
+  const body = el('tbody');
+  const count = el('span', { class: 'hint' });
+  const day = (r) => new Date(`${String(r.createdAt).replace(' ', 'T')}Z`).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+  const shown = () => {
+    const q = search.value.trim().toLowerCase();
+    return all.filter((r) => (!from.value || day(r) >= from.value) && (!to.value || day(r) <= to.value) && (!q || `${r.firstName} ${r.lastName} ${r.email}`.toLowerCase().includes(q)));
+  };
+  const draw = () => {
+    const rows = shown();
+    body.replaceChildren(...rows.map((r) => el('tr', {}, el('td', {}, fmtDate(r.createdAt)), el('td', {}, r.firstName), el('td', {}, r.lastName), el('td', {}, r.email),
+      el('td', { class: 'actions' }, isAdmin() ? el('button', { class: 'btn small danger', type: 'button', onclick: async () => {
+        if (!confirm(`¿Eliminar el registro de ${r.firstName} ${r.lastName}?`)) return;
+        try { await api('DELETE', `/api/admin/registros/${r.id}`); toast('Registro eliminado.'); renderRegistros().catch(fail); } catch (e) { fail(e); }
+      } }, 'Eliminar') : ''))));
+    if (!rows.length) body.replaceChildren(el('tr', {}, el('td', { colSpan: 5, class: 'empty' }, 'Sin registros.')));
+    count.textContent = `${rows.length} de ${all.length}`;
+  };
+  [from, to, search].forEach((n) => n.addEventListener('input', draw));
+  const today = new Date().toISOString().slice(0, 10);
+  const range = () => (from.value || to.value ? `Registros del ${from.value || 'inicio'} al ${to.value || 'hoy'}.` : 'Todos los registros.');
+  $('panel').replaceChildren(el('h2', {}, 'Registro de visitantes (código QR)'),
+    el('p', { class: 'hint' }, 'Los estudiantes y visitantes escanean el código QR, escriben su nombre, apellido y correo, y quedan registrados automáticamente. Desde aquí se descarga el Formato 02 con los registros, o la plantilla vacía para diligenciar a mano.'),
+    el('div', { class: 'card qr-card' },
+      el('div', {}, canvas),
+      el('div', {},
+        el('h3', {}, 'Código QR del registro'),
+        el('p', {}, 'Dirige a: ', el('a', { href: url, target: '_blank', rel: 'noopener' }, url)),
+        location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? el('p', { class: 'error' }, 'Está en el servidor local: este código solo funciona en este equipo. Genere el QR desde el sitio en línea para imprimirlo.') : '',
+        el('div', { class: 'row' },
+          el('button', { class: 'btn', type: 'button', onclick: () => { const a = el('a', { href: canvas.toDataURL('image/png'), download: 'QR-registro-herbario-surco.png' }); document.body.append(a); a.click(); a.remove(); } }, 'Descargar QR (PNG)'),
+          el('button', { class: 'btn ghost', type: 'button', onclick: () => downloadDoc('Formato_02_plantilla.doc', formato02([], 'Plantilla para diligenciar a mano.')) }, 'Descargar plantilla vacía')))),
+    el('div', { class: 'toolbar' }, search, el('label', {}, 'Desde ', from), el('label', {}, 'Hasta ', to),
+      el('button', { class: 'btn', type: 'button', onclick: () => { const rows = shown(); if (!rows.length) return toast('No hay registros en ese rango.', true); downloadDoc(`Formato_02_registros_${today}.doc`, formato02([...rows].reverse(), range())); } }, 'Descargar Formato 02'),
+      el('button', { class: 'btn ghost', type: 'button', onclick: () => download(`registros-${today}.csv`, [['Fecha', 'Nombre', 'Apellido', 'Correo'], ...shown().map((r) => [fmtDate(r.createdAt), r.firstName, r.lastName, r.email])].map((row) => row.map((v) => csvCell(String(v ?? ''))).join(',')).join('\n')) }, 'Exportar CSV'),
+      count),
+    el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Fecha', 'Nombre', 'Apellido', 'Correo', ''].map((h) => el('th', {}, h)))), body)));
+  draw();
+};
+
 const TABS = [
-  ['specimens', 'Especímenes', () => renderEntity('specimens')], ['publications', 'Publicaciones', () => renderEntity('publications')],
+  ['specimens', 'Especímenes', () => renderEntity('specimens')], ['publications', 'Novedades', () => renderEntity('publications')],
   ['library', 'Biblioteca', () => renderEntity('library')], ['members', 'Integrantes', () => renderEntity('members')],
-  ['about', 'Acerca', renderSettings('Acerca', 'Textos de la página «Acerca». Las personas se editan en la pestaña «Integrantes». Si un campo queda vacío, el sitio muestra «pendiente de definir».', ABOUT_FIELDS, () => el('p', {}, el('button', { class: 'btn', type: 'button', onclick: () => openTab('members') }, 'Editar, agregar o eliminar integrantes (personas)')))], ['services', 'Servicios', renderServices], ['contact', 'Contacto', renderSettings('Contacto', 'Datos de la página «Contacto». Si un campo queda vacío, el sitio muestra «pendiente de definir».', CONTACT_FIELDS)], ['requests', 'Solicitudes', renderRequests], ['cifras', 'Cifras', renderCifras], ['users', 'Usuarios', renderUsers],
+  ['about', 'Acerca', renderSettings('Acerca', 'Textos de la página «Acerca». Las personas se editan en la pestaña «Integrantes». Si un campo queda vacío, el sitio muestra «pendiente de definir».', ABOUT_FIELDS, () => el('p', {}, el('button', { class: 'btn', type: 'button', onclick: () => openTab('members') }, 'Editar, agregar o eliminar integrantes (personas)')))], ['services', 'Servicios', renderServices], ['contact', 'Contacto', renderSettings('Contacto', 'Datos de la página «Contacto». Si un campo queda vacío, el sitio muestra «pendiente de definir».', CONTACT_FIELDS)], ['theses', 'Tesis', () => renderEntity('theses')], ['requests', 'Solicitudes', renderRequests], ['registros', 'Registro QR', renderRegistros], ['cifras', 'Cifras', renderCifras], ['users', 'Usuarios', renderUsers],
 ];
 
 const openTab = (id) => {
@@ -571,7 +742,7 @@ const showApp = (profile) => {
 
 $('login-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  $('login-error').textContent = '';
+  $('login-error').className = 'error'; $('login-error').textContent = '';
   try {
     await api('POST', '/api/login', { username: $('login-user').value, password: $('login-pass').value });
     showApp(await api('GET', '/api/me'));
@@ -675,4 +846,33 @@ function addPasswordToggles(root) {
 addPasswordToggles(document);
 new MutationObserver(() => addPasswordToggles(document)).observe(document.body, { childList: true, subtree: true });
 
-api('GET', '/api/me').then((p) => showApp(p)).catch(showLogin);
+// ---------- Recuperar la contraseña ----------
+const loginPanels = (id) => ['login-form', 'forgot-form', 'reset-form'].forEach((p) => { $(p).hidden = p !== id; });
+$('forgot-link').addEventListener('click', () => { loginPanels('forgot-form'); $('forgot-msg').textContent = ''; $('forgot-email').value = $('login-user').value; $('forgot-email').focus(); });
+document.querySelectorAll('.back-login').forEach((b) => b.addEventListener('click', () => { loginPanels('login-form'); history.replaceState({}, '', '/admin/'); }));
+$('forgot-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const msg = $('forgot-msg');
+  msg.className = 'error'; msg.textContent = '';
+  try {
+    await api('POST', '/api/password/olvido', { email: $('forgot-email').value });
+    msg.className = 'ok-msg';
+    msg.textContent = 'Si el correo pertenece a una cuenta del panel, le llegará un enlace para crear una contraseña nueva (válido 1 hora). Revise también la carpeta de spam.';
+  } catch (e) { msg.textContent = e.message; }
+});
+$('reset-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const msg = $('reset-msg');
+  msg.className = 'error'; msg.textContent = '';
+  if ($('reset-pass').value !== $('reset-pass2').value) { msg.textContent = 'Las dos contraseñas no coinciden.'; return; }
+  try {
+    await api('POST', '/api/password/restablecer', { token: new URLSearchParams(location.search).get('restablecer'), password: $('reset-pass').value });
+    history.replaceState({}, '', '/admin/');
+    loginPanels('login-form');
+    $('login-error').className = 'ok-msg';
+    $('login-error').textContent = 'Contraseña cambiada. Ya puede entrar con la contraseña nueva.';
+  } catch (e) { msg.textContent = e.message; }
+});
+
+if (new URLSearchParams(location.search).get('restablecer')) { showLogin(); loginPanels('reset-form'); }
+else api('GET', '/api/me').then((p) => showApp(p)).catch(showLogin);

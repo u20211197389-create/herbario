@@ -4,7 +4,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
-import { ENTITIES, SETTING_KEYS, DEFAULT_MEMBERS, columns, clean, requiredError } from './entities.js';
+import { ENTITIES, SETTING_KEYS, DEFAULT_MEMBERS, ROTATING_ROLES, columns, clean, requiredError, settingProblem } from './entities.js';
 export { ENTITIES, SETTING_KEYS, clean };
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,6 +31,13 @@ CREATE TABLE IF NOT EXISTS image_requests (
   id INTEGER PRIMARY KEY AUTOINCREMENT, catalogNumber TEXT NOT NULL, email TEXT NOT NULL, reason TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pendiente', token TEXT, expiresAt INTEGER,
   createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, decidedAt TEXT);
+CREATE TABLE IF NOT EXISTS theses (id INTEGER PRIMARY KEY AUTOINCREMENT, ${columns(ENTITIES.theses).join(', ')});
+CREATE TABLE IF NOT EXISTS visits (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS registrations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, firstName TEXT NOT NULL, lastName TEXT NOT NULL, email TEXT NOT NULL,
+  createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS password_resets (
+  tokenHash TEXT PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt INTEGER NOT NULL);
 `);
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'displayName')) {
   db.exec("ALTER TABLE users ADD COLUMN displayName TEXT NOT NULL DEFAULT ''; ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''; ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT '';");
@@ -46,7 +53,10 @@ if (!db.prepare('PRAGMA table_info(image_requests)').all().some((c) => c.name ==
 for (const e of Object.values(ENTITIES)) {
   const have = new Set(db.prepare(`PRAGMA table_info(${e.table})`).all().map((c) => c.name));
   for (const fld of e.fields) {
-    if (!have.has(fld.name)) db.exec(`ALTER TABLE ${e.table} ADD COLUMN "${fld.name}" ${fld.type === 'int' || fld.type === 'bool' ? 'INTEGER' : 'TEXT'}`);
+    if (have.has(fld.name)) continue;
+    db.exec(`ALTER TABLE ${e.table} ADD COLUMN "${fld.name}" ${fld.type === 'int' || fld.type === 'bool' ? 'INTEGER' : 'TEXT'}`);
+    // Al aparecer la opción de ocultar integrantes, los perfiles rotativos quedan ocultos.
+    if (e.table === 'members' && fld.name === 'hidden') db.prepare(`UPDATE members SET hidden = 1 WHERE role IN (${ROTATING_ROLES.map(() => '?').join(',')})`).run(...ROTATING_ROLES);
   }
 }
 
@@ -62,7 +72,7 @@ const seed = () => {
     if (fs.existsSync(libFile)) for (const item of JSON.parse(fs.readFileSync(libFile, 'utf8'))) insert('library', item);
   }
   if (!db.prepare('SELECT 1 FROM members LIMIT 1').get()) {
-    DEFAULT_MEMBERS.forEach(([role, name, functionText], i) => insert('members', { role, name, functionText, position: i + 1 }));
+    DEFAULT_MEMBERS.forEach(([role, name, functionText], i) => insert('members', { role, name, functionText, position: i + 1, hidden: ROTATING_ROLES.includes(role) }));
   }
 };
 
@@ -110,16 +120,10 @@ export const getSettings = () => {
 
 export const saveSettings = (input) => {
   const stmt = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
-  for (const k of SETTING_KEYS) {
-    if (!(k in input)) continue;
-    const v = String(input[k] ?? '').trim();
-    const max = k === 'tourText' || k === 'history' ? 20000 : k === 'tourImages' ? 5000 : k === 'history' || k === 'terms' || k === 'mission' || k === 'founderText' || k === 'aboutIntro' || k === 'tariffs' ? 5000 : 500;
-    if (v.length > max) throw new Error(`El texto "${k}" es demasiado largo.`);
-    if (k === 'founderPhoto' && v && !/^(https?:\/\/[^\s]+|\/uploads\/[A-Za-z0-9._-]+)$/i.test(v)) throw new Error('La foto debe ser un enlace http(s) o una imagen subida.');
-    if (k === 'tourImages' && v && v.split(/\r?\n/).some((l) => !/^(https?:\/\/[^\s]+|\/uploads\/[A-Za-z0-9._-]+|\/assets\/img\/tour\/[A-Za-z0-9._-]+)$/i.test(l.trim()))) throw new Error('Cada imagen debe ser un enlace http(s) o una imagen subida.');
-    if (k === 'mapLink' && v && v !== '-' && /^https?:/i.test(v) && !/^https:\/\/(www\.|maps\.)?google\.com\/maps/i.test(v)) throw new Error('El mapa debe ser un enlace de Google Maps (google.com/maps) o el nombre del lugar. Los enlaces cortos (maps.app.goo.gl) no sirven: abra el enlace y copie la dirección larga.');
-    stmt.run(k, v);
-  }
+  // Primero se valida todo y luego se guarda, para no dejar cambios a medias.
+  const values = SETTING_KEYS.filter((k) => k in input).map((k) => [k, String(input[k] ?? '').trim()]);
+  for (const [k, v] of values) { const problem = settingProblem(k, v); if (problem) throw new Error(problem); }
+  for (const [k, v] of values) stmt.run(k, v);
 };
 
 // Datos públicos en el formato que espera app.js.
@@ -131,8 +135,9 @@ export const publicData = () => {
     subjects: subjects ? subjects.split(',').map((x) => x.trim()).filter(Boolean) : [],
   }));
   const publications = list('publications');
-  const siteMembers = list('members').map(({ id, position, ...r }) => r);
-  return { specimens, libraryItems, publications, siteMembers, siteSettings: getSettings() };
+  const siteMembers = list('members').filter((m) => !m.hidden).map(({ id, position, hidden, ...r }) => r);
+  const theses = list('theses').map(({ keywords, ...r }) => ({ ...r, keywords: keywords ? keywords.split(',').map((x) => x.trim()).filter(Boolean) : [] }));
+  return { specimens, libraryItems, publications, siteMembers, theses, siteSettings: getSettings() };
 };
 
 seed();

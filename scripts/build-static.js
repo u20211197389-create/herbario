@@ -20,7 +20,7 @@ if (fs.existsSync(UPLOAD_DIR)) {
 }
 
 const d = publicData();
-const js = `'use strict';\nwindow.SITE_BASE = ${JSON.stringify(BASE)};\nwindow.SITE_STATIC = true;\nconst herbariumSpecimens = ${JSON.stringify(d.specimens)};\nconst libraryItems = ${JSON.stringify(d.libraryItems)};\nconst publications = ${JSON.stringify(d.publications)};\nconst siteMembers = ${JSON.stringify(d.siteMembers)};\nconst siteSettings = ${JSON.stringify(d.siteSettings)};\n`
+const js = `'use strict';\nwindow.SITE_BASE = ${JSON.stringify(BASE)};\nwindow.SITE_STATIC = true;\nconst herbariumSpecimens = ${JSON.stringify(d.specimens)};\nconst libraryItems = ${JSON.stringify(d.libraryItems)};\nconst publications = ${JSON.stringify(d.publications)};\nconst siteMembers = ${JSON.stringify(d.siteMembers)};\nconst siteSettings = ${JSON.stringify(d.siteSettings)};\nconst thesesItems = ${JSON.stringify(d.theses)};\n`
   .replace(/</g, '\\u003c')
   .replaceAll('"/uploads/', `"${BASE}/uploads/`);
 fs.writeFileSync(path.join(OUT, 'assets', 'js', 'data.js'), js);

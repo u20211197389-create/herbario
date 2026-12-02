@@ -32,6 +32,7 @@
       <a href="#coleccion">Colección</a>
       <a href="#cifras">Cifras</a>
       <a href="#servicios">Servicios</a>
+      <a href="#apoyo">Apoyo</a>
       <a href="#contacto">Contacto</a>
     </nav>
   </div>
@@ -39,7 +40,7 @@
   <main id="contenido">
     <section class="hero view" data-view="inicio" id="inicio" aria-labelledby="hero-title">
       <div class="hero-logo" aria-hidden="true">
-        <div class="crest-crop"><img src="assets/img/logo-herbario-surco.png" alt=""></div>
+        <div class="crest-crop"><img src="/assets/img/logo-herbario-surco.png" alt=""></div>
         <strong>HERBARIO</strong>
         <span>SURCO</span>
       </div>
@@ -171,24 +172,57 @@
     </section>
 
     <section class="panel about view" data-view="acerca" id="acerca" aria-labelledby="about-title">
-      <h2 class="page-title" id="about-title">Acerca de SURCO</h2>
-      <p data-setting="aboutIntro">El Herbario SURCO es una unidad de la Universidad Surcolombiana que realiza actividades de investigación, docencia y extensión relacionadas con la flora del Huila y de Colombia. El herbario ofrece acceso a los datos de colecta de sus especímenes.</p>
-
-
-      <h3>Integrantes del herbario</h3>
-      <div class="member-grid" id="member-grid">
-        <article class="member-card"><div class="member-photo" role="img" aria-label="Fotografía pendiente">Foto pendiente</div><h4>Director(a)</h4><p class="member-name">Nombre pendiente</p><p><strong>Función:</strong> dirige el herbario, autoriza los servicios y representa a la colección ante la universidad.</p></article>
-        <article class="member-card"><div class="member-photo" role="img" aria-label="Fotografía pendiente">Foto pendiente</div><h4>Curador(a)</h4><p class="member-name">Nombre pendiente</p><p><strong>Función:</strong> cuida la colección, verifica la identificación taxonómica y revisa los registros de los ejemplares.</p></article>
-        <article class="member-card"><div class="member-photo" role="img" aria-label="Fotografía pendiente">Foto pendiente</div><h4>Auxiliar de colección</h4><p class="member-name">Nombre pendiente</p><p><strong>Función:</strong> prepara, seca, etiqueta y organiza el material botánico, y registra los datos de colecta.</p></article>
-        <article class="member-card"><div class="member-photo" role="img" aria-label="Fotografía pendiente">Foto pendiente</div><h4>Investigadores y estudiantes</h4><p class="member-name">Nombres pendientes</p><p><strong>Función:</strong> realizan colectas y proyectos de investigación, y apoyan las actividades del herbario.</p></article>
+      <h2 class="page-title" id="about-title">Acerca del Herbario SURCO</h2>
+      <div class="rich-text" data-setting="aboutIntro">
+        <p>El Herbario SURCO es una unidad de la Universidad Surcolombiana dedicada a la investigación, la docencia y la extensión en torno al conocimiento, la documentación y la investigación de la diversidad vegetal del departamento del Huila y de Colombia. Su colección constituye un repositorio de referencia para el desarrollo de estudios florísticos, taxonómicos, sistemáticos y ecológicos, así como para la formación académica y el fortalecimiento de la investigación científica.</p>
+        <p>El Herbario pone a disposición de la comunidad académica, investigadores y público interesado información asociada a los ejemplares botánicos de su colección, incluyendo datos de colecta, identificación taxonómica y procedencia geográfica, contribuyendo así a la generación y divulgación del conocimiento sobre la diversidad vegetal.</p>
+        <p>Su equipo de trabajo está conformado por el coordinador y curador, Jeison Herley Rosero Toro, y profesionales que brindan apoyo técnico, científico y asesoría para el desarrollo de sus actividades misionales. Asimismo, cuenta con el respaldo institucional y el acompañamiento de la Facultad de Ingeniería, a través de su decano, Marlio Bedoya Cardoso, quien apoya la disposición del espacio de alojamiento y la infraestructura tecnológica necesaria para la publicación y funcionamiento del sitio web del Herbario.</p>
+        <p>De esta manera, el Herbario SURCO fortalece sus procesos de gestión, sistematización y divulgación de información botánica, avanzando hacia una mayor visibilidad y accesibilidad de sus colecciones y contribuyendo al conocimiento de la flora regional y nacional.</p>
       </div>
-      <p class="pending">Los cargos, nombres y funciones son una propuesta y están pendientes de confirmar por el herbario.</p>
+
+      <div class="staff-block" id="staff-block" hidden>
+        <h3>Nuestro equipo</h3>
+        <div class="tour" aria-roledescription="carrusel" aria-label="Fotos del personal del herbario">
+          <button class="tour-nav tour-prev" id="staff-prev" type="button" aria-label="Foto anterior">‹</button>
+          <ul class="tour-track" id="staff-track"></ul>
+          <button class="tour-nav tour-next" id="staff-next" type="button" aria-label="Foto siguiente">›</button>
+        </div>
+        <div class="tour-dots" id="staff-dots"></div>
+      </div>
+
+      <div class="mv-grid">
+        <article class="mv-card">
+          <h3>Misión</h3>
+          <div class="rich-text" data-setting="mission"><p>El Herbario SURCO tiene como misión documentar, preservar, organizar y ampliar el conocimiento sobre la diversidad vegetal, mediante el fortalecimiento y crecimiento continuo de una colección científica de referencia, integrada principalmente por ejemplares representativos de la flora del departamento del Huila y de la región surcolombiana. Se constituye en un recurso fundamental para el desarrollo de investigaciones florísticas, taxonómicas, sistemáticas, ecológicas y de conservación, así como en un soporte para los procesos de formación académica y científica. Asimismo, lidera y promueve la investigación sobre la diversidad vegetal regional, la generación de conocimiento y su divulgación, poniendo a disposición de la comunidad académica y de la sociedad en general sus colecciones, información y capacidades científicas.</p></div>
+        </article>
+        <article class="mv-card">
+          <h3>Visión</h3>
+          <div class="rich-text" data-setting="vision"><p>El Herbario SURCO proyecta consolidarse como una colección biológica de referencia regional y nacional, reconocida por su contribución al conocimiento, la documentación y la conservación de la diversidad vegetal del departamento del Huila y de la región surcolombiana. Para ello, busca fortalecer y ampliar continuamente sus colecciones científicas, avanzar en la sistematización y digitalización de sus ejemplares, promover el desarrollo de proyectos de investigación interdisciplinarios y establecer alianzas de cooperación académica y científica. Asimismo, aspira a posicionarse como un referente en la generación y divulgación del conocimiento botánico mediante la producción de libros, catálogos, bases de datos, artículos científicos y otros recursos que contribuyan a la investigación, la educación y la toma de decisiones orientadas a la conservación de la biodiversidad.</p></div>
+        </article>
+      </div>
+
+      <div id="members-block">
+        <h3>Integrantes del herbario</h3>
+        <div class="member-grid" id="member-grid">
+          <article class="member-card"><div class="member-photo" role="img" aria-label="Fotografía pendiente">Foto pendiente</div><h4>Director(a)</h4><p class="member-name">Nombre pendiente</p><p><strong>Función:</strong> dirige el herbario, autoriza los servicios y representa a la colección ante la universidad.</p></article>
+          <article class="member-card"><div class="member-photo" role="img" aria-label="Fotografía pendiente">Foto pendiente</div><h4>Curador(a)</h4><p class="member-name">Nombre pendiente</p><p><strong>Función:</strong> cuida la colección, verifica la identificación taxonómica y revisa los registros de los ejemplares.</p></article>
+        </div>
+      </div>
 
       <h3 class="with-rule">Historia</h3>
       <div class="history-text pending" data-setting="history"><p>Reseña histórica del herbario pendiente de definir.</p></div>
 
-      <h3>Términos de uso</h3>
-      <p class="pending" data-setting="terms">Términos de uso de la información del herbario virtual pendientes de definir.</p>
+      <h3 class="with-rule">Términos de uso</h3>
+      <div class="rich-text terms-text" data-setting="terms">
+        <p>Los datos, registros e imágenes disponibles a través de los recursos digitales del Herbario SURCO de la Universidad Surcolombiana están disponibles para fines académicos, científicos y educativos sin fines de lucro. Su utilización, reproducción o difusión en publicaciones impresas, electrónicas, plataformas digitales u otros medios deberá contar con la autorización previa de la Dirección o Curaduría del Herbario SURCO, según corresponda.</p>
+        <p>Para solicitar autorización para el uso o la reproducción de los datos e imágenes, los interesados deberán presentar una solicitud formal a través del correo electrónico institucional: herbario@usco.edu.co, indicando el propósito de su uso y el medio por el cual se divulgará la información.</p>
+        <h4>Forma de citar este recurso</h4>
+        <p>Cuando se utilicen datos o información procedentes de las colecciones físicas o digitales del Herbario SURCO, se deberá incluir la siguiente referencia:</p>
+        <blockquote>Herbario SURCO, Facultad de Ingeniería, Universidad Surcolombiana (2026 y actualizado continuamente). Colecciones en Línea. Universidad Surcolombiana. Disponible en: https://www.usco.edu.co/ (consultado el día, mes y año).</blockquote>
+        <h4>Créditos para la reproducción de imágenes</h4>
+        <p>Las imágenes de ejemplares botánicos reproducidas con autorización deberán incluir el siguiente reconocimiento institucional:</p>
+        <blockquote>© Herbario SURCO – Universidad Surcolombiana. Reproducción autorizada.</blockquote>
+      </div>
     </section>
 
     <section class="panel view" data-view="coleccion" id="coleccion" aria-labelledby="collection-title">
@@ -198,6 +232,7 @@
       <h3>Organización de la colección</h3>
       <p>Los grandes grupos siguen el sistema de Cronquist, en este orden: Bryophyta, Pteridophyta, gimnospermas y angiospermas (dicotiledóneas y luego monocotiledóneas). Dentro de cada grupo, las familias, géneros y especies se ordenan alfabéticamente. La nomenclatura de familias se actualiza gradualmente al sistema APG IV (2016).</p>
 
+      <div id="nomen-block" hidden>
       <h3>Actualización nomenclatural</h3>
       <div class="lib-search"><input type="search" id="nomen-query" placeholder="Buscar nombre antiguo o actual" aria-label="Buscar en la actualización nomenclatural"></div>
       <div class="table-scroll">
@@ -210,6 +245,7 @@
         </table>
       </div>
       <p class="pending">Los cambios de familia del protocolo 2026 se agregarán a esta tabla cuando se confirmen.</p>
+      </div>
 
       <h3>Depósito de material en la colección</h3>
       <ol>
@@ -241,11 +277,13 @@
       <p>Las solicitudes deben enviarse al correo electrónico <a href="mailto:herbario@usco.edu.co">herbario@usco.edu.co</a>, indicando los servicios requeridos.</p>
       <div class="service-grid">
         <article class="service-card"><h3>Biblioteca</h3><p>Consulta de material bibliográfico del herbario. Condiciones pendientes de definir.</p><a class="service-btn" href="#biblioteca">Consulta el catálogo</a></article>
-        <article class="service-card"><h3>Consulta de la colección</h3><p>Los ejemplares de la colección pueden consultarse siguiendo las normas establecidas por el herbario.</p></article>
-        <article class="service-card"><h3>Identificación de especies</h3><p>El herbario ofrece el servicio de identificación de especies botánicas.</p></article>
-        <article class="service-card"><h3>Publicaciones</h3><p>En el marco de sus actividades académicas, el herbario genera publicaciones de interés para la comunidad científica y estudiantil.</p><a class="service-btn" href="#publicaciones">Ver publicaciones</a></article>
         <article class="service-card"><h3>Tour científico</h3><p>Recorrido fotográfico por el trabajo del herbario: preparación, montaje y etiquetado del material botánico.</p><a class="service-btn" href="#tour-cientifico">Ver el tour</a></article>
+        <article class="service-card"><h3>Consulta de la colección</h3><p>Los ejemplares de la colección pueden consultarse siguiendo <a href="#consulta-coleccion">las normas</a> establecidas por el herbario.</p><a class="service-btn" href="#consulta-coleccion">Ver las normas</a></article>
+        <article class="service-card"><h3>Identificación de especies</h3><p>El herbario ofrece el servicio de identificación de especies botánicas.</p></article>
+        <article class="service-card"><h3>Novedades</h3><p>En el marco de sus actividades académicas, el herbario comparte novedades y publicaciones de interés para la comunidad científica y estudiantil.</p><a class="service-btn" href="#publicaciones">Ver novedades</a></article>
+        <article class="service-card"><h3>Repositorio de tesis</h3><p>Trabajos de grado y tesis realizados con el apoyo del herbario o con material de su colección.</p><a class="service-btn" href="#tesis">Ver las tesis</a></article>
       </div>
+      <div id="tariff-block" hidden>
       <h3 class="tariff-title">Tarifas</h3>
       <div class="table-scroll">
         <table class="tariff-table" id="tariff-table">
@@ -258,6 +296,7 @@
             <tr><th>Secado de material botánico previo a identificación por parte del herbario (por espécimen)</th><td>Por definir</td><td>Por definir</td><td>Por definir</td><td>Por definir</td></tr>
           </tbody>
         </table>
+      </div>
       </div>
     </section>
     <section class="panel view library" data-view="biblioteca" id="biblioteca" aria-labelledby="library-title">
@@ -369,7 +408,7 @@
     </section>
     <section class="panel view library-detail" data-view="publicaciones-detalle" id="publicaciones-detalle" aria-labelledby="pubd-title">
       <nav class="libd-nav" aria-label="Navegación entre publicaciones">
-        <a class="link-btn" href="#publicaciones">← Volver a publicaciones</a>
+        <a class="link-btn" href="#publicaciones">← Volver a novedades</a>
         <span id="pubd-pos"></span>
         <span class="libd-steps"><button type="button" class="link-btn" id="pubd-prev">‹ Anterior</button> <button type="button" class="link-btn" id="pubd-next">Siguiente ›</button></span>
       </nav>
@@ -385,21 +424,81 @@
       <p>*Para solicitar esta publicación, comunícate al correo <a href="mailto:herbario@usco.edu.co">herbario@usco.edu.co</a></p>
     </section>
     <section class="panel view" data-view="publicaciones" id="publicaciones" aria-labelledby="publications-title">
-      <h2 class="page-title" id="publications-title">Publicaciones</h2>
-      <p>El Herbario SURCO promueve la producción de publicaciones científicas que difundan los resultados de sus investigaciones botánicas. Las publicaciones fortalecen la formación académica y el conocimiento sobre la flora del Huila y de Colombia.<br>*En caso de requerir alguna de las publicaciones comunicarse al correo <a href="mailto:herbario@usco.edu.co">herbario@usco.edu.co</a></p>
+      <h2 class="page-title" id="publications-title">Novedades</h2>
+      <p>El Herbario SURCO comparte aquí sus novedades: publicaciones científicas, actividades y resultados de sus investigaciones botánicas, que fortalecen la formación académica y el conocimiento sobre la flora del Huila y de Colombia.<br>*En caso de requerir alguna de las publicaciones comunicarse al correo <a href="mailto:herbario@usco.edu.co">herbario@usco.edu.co</a></p>
       <div class="table-scroll">
         <table class="pub-table">
           <thead><tr><th>Nombre</th><th>Enlace</th><th>Descripción</th></tr></thead>
           <tbody id="pub-body">
-            <tr class="pub-empty"><td colspan="3">Aún no hay publicaciones registradas. Pendiente de definir.</td></tr>
+            <tr class="pub-empty"><td colspan="3">Aún no hay novedades registradas.</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
+    <section class="panel view rules" data-view="consulta-coleccion" id="consulta-coleccion" aria-labelledby="rules-title">
+      <nav class="libd-nav" aria-label="Navegación"><a class="link-btn" href="#servicios">← Volver a Servicios</a></nav>
+      <h2 class="page-title" id="rules-title">Consulta de la colección</h2>
+      <p class="rules-lead">Con el propósito de garantizar el adecuado uso, manejo, conservación y protección del material botánico depositado en el Herbario SURCO de la Universidad Surcolombiana, se establecen las siguientes disposiciones para investigadores, docentes, estudiantes, visitantes y demás usuarios que requieran acceder a sus colecciones y servicios.</p>
+      <ol class="rules-list">
+        <li><h3>Solicitud de consulta y acceso a las colecciones</h3><p>Para acceder a la colección general del Herbario SURCO, los interesados deberán presentar una solicitud formal dirigida a la Dirección del Herbario, indicando el nombre del proyecto o actividad académica, el propósito de la consulta, el tipo de servicio requerido, la institución a la que pertenecen y los datos de la persona responsable de adelantar el trabajo.</p></li>
+        <li><h3>Horarios de atención y consulta</h3><p>El horario de atención será de lunes a viernes, de 8:00 a. m. a 12:00 m. y de 2:00 p. m. a 5:00 p. m. Las consultas fuera del horario habitual deberán contar con autorización previa de la Dirección o Curaduría del Herbario.</p></li>
+        <li><h3>Ingreso de material vegetal</h3><p>Todo material vegetal externo que ingrese al Herbario SURCO deberá someterse previamente a un tratamiento de desinfección o control fitosanitario, con el fin de prevenir la introducción de insectos, hongos, microorganismos u otros agentes que puedan afectar la integridad de la colección.</p></li>
+        <li><h3>Organización de la colección general</h3><p>La colección general del Herbario SURCO se encuentra organizada de acuerdo con criterios de clasificación taxonómica y filogenética al sistema de Cronquist (1981). Los ejemplares están dispuestos siguiendo un orden establecido por familias, géneros y especies.</p><p>Los usuarios deberán respetar estrictamente la organización de la colección, evitando cambiar de lugar, mezclar o alterar la disposición de los ejemplares durante las actividades de consulta. Cualquier inquietud relacionada con la ubicación o clasificación del material deberá ser atendida por el personal responsable del Herbario.</p></li>
+        <li><h3>Manipulación de ejemplares botánicos</h3><p>Los ejemplares botánicos deberán manipularse con cuidado, utilizando las mesas de trabajo y las superficies dispuestas para su consulta. Durante la observación, los especímenes deberán mantenerse en posición horizontal, evitando movimientos bruscos, dobleces, desprendimientos o cualquier acción que pueda ocasionar daños al material.</p></li>
+        <li><h3>Disección y extracción de material</h3><p>No se permitirá realizar disecciones, desprendimientos, cortes o extracción de cualquier estructura de los ejemplares botánicos sin autorización previa de la Dirección o Curaduría del Herbario. Estas actividades deberán estar debidamente justificadas y responder a necesidades de investigación o identificación taxonómica.</p></li>
+        <li><h3>Uso de equipos e instrumentos</h3><p>El Herbario SURCO dispone de un estereoscopio, el cual puede ser usado previa autorización.</p></li>
+        <li><h3>Actualización de determinaciones taxonómicas</h3><p>Cuando, durante la consulta de la colección, se identifiquen cambios en la determinación taxonómica de algún ejemplar, el usuario deberá informar a la Dirección o Curaduría del Herbario y suministrar los datos correspondientes a la nueva identificación, incluyendo el nombre científico actualizado, el nombre del determinador, la fecha de determinación y la referencia bibliográfica, cuando corresponda.</p><p>Las etiquetas de actualización deberán ser revisadas y autorizadas por el personal responsable antes de incorporarse al ejemplar. La información deberá entregarse para su correspondiente actualización en las bases de datos y registros institucionales del Herbario SURCO.</p></li>
+        <li><h3>Reconocimiento y citación de las colecciones</h3><p>Todo material botánico consultado o utilizado como fuente de información para publicaciones científicas, trabajos de grado, tesis, informes técnicos y demás productos académicos deberá citarse utilizando el acrónimo institucional SURCO, correspondiente al Herbario de la Universidad Surcolombiana.</p><p>Asimismo, en los productos derivados de la consulta de las colecciones se deberá reconocer expresamente al Herbario SURCO y a la Universidad Surcolombiana como instituciones custodias del material consultado.</p></li>
+        <li><h3>Créditos institucionales</h3><p>Los documentos, publicaciones, informes y demás productos derivados de la consulta, utilización o investigación con material del Herbario SURCO deberán incluir los respectivos reconocimientos institucionales a la Universidad Surcolombiana y al Herbario SURCO, de acuerdo con la participación y los aportes realizados.</p></li>
+        <li><h3>Préstamo de material botánico</h3><p>El préstamo de ejemplares de la colección general se realizará exclusivamente a herbarios legalmente constituidos y reconocidos, mediante solicitud formal dirigida a la Dirección o Curaduría del Herbario SURCO.</p><p>No se otorgarán préstamos de ejemplares a personas naturales. Los materiales deberán ser solicitados, recibidos y devueltos por las instituciones correspondientes, bajo las condiciones de embalaje, transporte, conservación y seguimiento establecidas por el Herbario.</p><p>El tiempo de préstamo será definido y autorizado por la Dirección o Curaduría, de acuerdo con las características del material y las necesidades de consulta. Las instituciones receptoras deberán garantizar su devolución dentro del plazo establecido y en las mismas condiciones de conservación en que fueron recibidos.</p></li>
+        <li><h3>Material vegetal ingresado para identificación taxonómica</h3><p>El material vegetal entregado al Herbario SURCO para procesos de identificación o determinación taxonómica deberá estar acompañado de la información de colecta correspondiente y de los datos de la persona responsable o del proyecto al que pertenece.</p><p>La permanencia del material, su eventual incorporación a las colecciones institucionales y las condiciones de depósito deberán acordarse previamente con la Dirección o Curaduría del Herbario, teniendo en cuenta los permisos de recolección, las disposiciones legales vigentes y los protocolos institucionales.</p></li>
+        <li><h3>Servicios de identificación y determinación taxonómica</h3><p>Las solicitudes de identificación y determinación taxonómica que impliquen la participación del personal del Herbario SURCO deberán presentarse formalmente ante la Dirección o Curaduría, indicando el propósito del servicio, la cantidad y las características del material, la institución solicitante y el alcance del trabajo requerido.</p></li>
+        <li><h3>Normas de comportamiento y conservación</h3><p>Con el propósito de preservar las condiciones ambientales y garantizar la conservación preventiva de las colecciones, dentro de las instalaciones del Herbario SURCO se establecen las siguientes prohibiciones:</p><ul><li>Está prohibido fumar o consumir alimentos y bebidas dentro de las áreas de almacenamiento y consulta de las colecciones.</li><li>No se permite manipular los ejemplares sin autorización o supervisión cuando esta sea requerida.</li><li>No se permite cambiar de ubicación, retirar o trasladar material botánico sin autorización del personal responsable.</li><li>Se deberán mantener limpias y organizadas las mesas y áreas de trabajo.</li><li>Los usuarios deberán seguir las indicaciones del personal del Herbario y cumplir los protocolos de seguridad, bioseguridad y conservación establecidos.</li></ul></li>
+      </ol>
+    </section>
+
+    <section class="panel view support" data-view="apoyo" id="apoyo" aria-labelledby="support-title">
+      <h2 class="page-title" id="support-title">Apoyo a la colección</h2>
+      <p class="support-lead">¿Cómo puedo apoyar las colecciones del Herbario SURCO?</p>
+      <p>Existen diferentes maneras de apoyar el desarrollo de las actividades del Herbario:</p>
+      <div class="support-grid">
+        <article class="support-card"><h3>Pasantías y prácticas académicas</h3><p>¿Estás interesado en realizar una pasantía o práctica académica? El Herbario SURCO brinda espacios para que estudiantes de diferentes programas académicos fortalezcan sus conocimientos y adquieran experiencia en actividades relacionadas con la biodiversidad, la botánica, la taxonomía, la conservación de colecciones biológicas, la sistematización de información y la digitalización de ejemplares.</p><p>Los interesados podrán comunicarse con la Dirección del Herbario SURCO para conocer las oportunidades, requisitos y disponibilidad de espacios de práctica.</p></article>
+        <article class="support-card"><h3>Donaciones y aportes institucionales</h3><p>Si deseas contribuir al fortalecimiento de las colecciones del Herbario SURCO, puedes realizar aportes mediante donaciones de recursos, equipos, materiales e insumos que permitan mejorar los procesos de conservación, organización, sistematización, georreferenciación, fotografía y digitalización de los ejemplares botánicos.</p><p>Estos aportes contribuyen al crecimiento de las colecciones, al fortalecimiento de la investigación científica y a la divulgación del conocimiento sobre la diversidad vegetal del departamento del Huila y el sur de Colombia.</p><p>Para conocer las posibilidades de apoyo y establecer los mecanismos de colaboración, puedes comunicarte con la Dirección del Herbario SURCO, a través del correo institucional: <a href="mailto:herbario@usco.edu.co">herbario@usco.edu.co</a>.</p></article>
+        <article class="support-card"><h3>Voluntariado y colaboración académica</h3><p>Investigadores, docentes, estudiantes y profesionales interesados en la botánica y la conservación de la biodiversidad pueden vincularse a iniciativas de apoyo académico, científico y técnico, participando en actividades de organización, curaduría, actualización de información, digitalización y divulgación de las colecciones.</p></article>
+      </div>
+      <p class="support-note">¡Tu apoyo es fundamental! Cada aporte contribuye a preservar el patrimonio natural, fortalecer la investigación y mantener viva la memoria de la diversidad vegetal del Huila y de Colombia.</p>
+    </section>
+
+    <section class="panel view theses" data-view="tesis" id="tesis" aria-labelledby="theses-title">
+      <nav class="libd-nav" aria-label="Navegación"><a class="link-btn" href="#servicios">← Volver a Servicios</a></nav>
+      <h2 class="page-title" id="theses-title">Repositorio de tesis</h2>
+      <p>Trabajos de grado y tesis realizados con el apoyo del Herbario SURCO o con material de su colección. Si su trabajo usó ejemplares del herbario y desea incluirlo, escriba a <a href="mailto:herbario@usco.edu.co">herbario@usco.edu.co</a>.</p>
+      <div class="lib-search"><input type="search" id="thesis-query" placeholder="Buscar por título, autor, programa o palabra clave" aria-label="Buscar en el repositorio de tesis"></div>
+      <p class="lib-count" id="thesis-count"></p>
+      <ol class="thesis-list" id="thesis-list"></ol>
+    </section>
+
+    <section class="panel view register" data-view="registro" id="registro" aria-labelledby="register-title">
+      <h2 class="page-title" id="register-title">Registro de visitantes</h2>
+      <p>Bienvenido al Herbario SURCO. Escriba sus datos para quedar registrado en el Formato 02 del herbario.</p>
+      <form class="register-form" id="register-form" novalidate>
+        <label><span>Nombre <span class="req">*</span></span><input id="reg-first" name="firstName" maxlength="80" autocomplete="given-name" required></label>
+        <label><span>Apellido <span class="req">*</span></span><input id="reg-last" name="lastName" maxlength="80" autocomplete="family-name" required></label>
+        <label><span>Correo electrónico <span class="req">*</span></span><input id="reg-email" name="email" type="email" maxlength="150" autocomplete="email" required></label>
+        <p class="request-msg" id="reg-msg" role="alert" hidden></p>
+        <button class="btn-send" id="reg-send" type="submit">Registrarme</button>
+      </form>
+    </section>
+
     <section class="panel view" data-view="contacto" id="contacto" aria-labelledby="contact-title">
       <h2 class="page-title" id="contact-title">Contacto</h2>
       <p>El herbario está ubicado en las instalaciones de la Universidad Surcolombiana, en Neiva, Huila.</p>
+      <div class="contact-person">
+        <h3 data-setting="contactName">Jeison Herley Rosero Toro</h3>
+        <p data-setting="contactRole">Curador</p>
+        <p><strong>E-mail:</strong> <a id="contact-email" href="mailto:herbario@usco.edu.co" data-setting="contactEmail">herbario@usco.edu.co</a></p>
+      </div>
       <div class="contact-layout">
         <ul class="contact-list">
           <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.200 7 13 7 13s7-7.800 7-13a7 7 0 0 0-7-7zm0 9.500A2.500 2.500 0 1 1 12 6.500a2.500 2.500 0 0 1 0 5z"/></svg><span data-setting="address">Universidad Surcolombiana - Sede Central, Cra. 1 #26a1, Neiva, Huila, Colombia</span></li>

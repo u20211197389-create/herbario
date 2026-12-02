@@ -389,7 +389,7 @@ nomenQuery?.addEventListener('input', () => {
   document.querySelectorAll('#nomen-table tbody tr').forEach((row) => { row.hidden = !!term && !row.textContent.toLowerCase().includes(term); });
 });
 
-const VIEW_PATHS = ['especimenes', 'busqueda-avanzada', 'acerca', 'coleccion', 'cifras', 'servicios', 'biblioteca', 'publicaciones', 'contacto', 'tour-cientifico'];
+const VIEW_PATHS = ['especimenes', 'busqueda-avanzada', 'acerca', 'coleccion', 'cifras', 'servicios', 'biblioteca', 'publicaciones', 'contacto', 'tour-cientifico', 'consulta-coleccion', 'apoyo', 'tesis', 'registro'];
 // Con publicación estática en un subdirectorio (p. ej. GitHub Pages), data.js define SITE_BASE.
 const BASE = window.SITE_BASE || '';
 const toPath = (route) => (route === 'inicio' ? `${BASE}/` : `${BASE}/${route}/`);
@@ -442,7 +442,7 @@ const showView = () => {
   if (detailBook) renderBookDetail(detailBook);
   if (detailPub) renderPubDetail(detailPub);
   views.forEach((view) => { view.hidden = view.dataset.view !== current; });
-  const activeMenu = current === 'publicaciones-detalle' || current === 'publicaciones' ? 'servicios' : current === 'ejemplar' || current === 'busqueda-avanzada' ? 'especimenes' : current === 'biblioteca' || current === 'biblioteca-detalle' || current === 'tour-cientifico' ? 'servicios' : current;
+  const activeMenu = current === 'publicaciones-detalle' || current === 'publicaciones' ? 'servicios' : current === 'ejemplar' || current === 'busqueda-avanzada' ? 'especimenes' : ['biblioteca', 'biblioteca-detalle', 'tour-cientifico', 'consulta-coleccion', 'tesis'].includes(current) ? 'servicios' : current;
   menuLinks.forEach((link) => link.classList.toggle('is-active', link.getAttribute('href') === toPath(activeMenu)));
   window.scrollTo(0, 0);
 };
@@ -988,19 +988,26 @@ const setPhoto = (box, src, alt) => {
   box.classList.add('has-photo');
 };
 
+// Texto con párrafos separados por una línea en blanco: «## » es un subtítulo y «> » una cita destacada.
+const richBlocks = (value) => value.split(/\r?\n\s*\r?\n/).map((b) => b.trim()).filter(Boolean)
+  .map((b) => (b.startsWith('## ') ? createElement('h4', 'history-heading', b.slice(3)) : b.startsWith('> ') ? createElement('blockquote', '', b.slice(2)) : createElement('p', '', b)));
+
 const applySiteData = () => {
   document.querySelectorAll('[data-setting]').forEach((node) => {
     const value = (siteSettings[node.dataset.setting] || '').trim();
     if (!value) return;
-    if (node.dataset.setting === 'history') {
-      const blocks = value.split(/\r?\n\s*\r?\n/).map((b) => b.trim()).filter(Boolean).map((b) => (b.startsWith('## ') ? createElement('h4', 'history-heading', b.slice(3)) : createElement('p', '', b)));
-      node.replaceChildren(...blocks);
+    if (node.dataset.setting === 'history' || node.classList.contains('rich-text')) {
+      node.replaceChildren(...richBlocks(value));
       node.classList.remove('pending');
       return;
     }
     node.textContent = value;
+    if (node.dataset.setting === 'contactEmail') node.href = `mailto:${value}`;
     node.classList.remove('pending');
   });
+  // Tablas que el herbario decide cuándo publicar desde el panel.
+  document.getElementById('tariff-block').hidden = siteSettings.tariffsVisible !== '1';
+  document.getElementById('nomen-block').hidden = siteSettings.nomenVisible !== '1';
   setPhoto(document.querySelector('[data-setting-photo]'), siteSettings.founderPhoto, 'Fotografía del fundador');
   const tariffRows = (siteSettings.tariffs || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => l.split('|').map((c) => c.trim()));
   const tariffTable = document.getElementById('tariff-table');
@@ -1025,6 +1032,7 @@ const applySiteData = () => {
 
   const grid = document.getElementById('member-grid');
   grid.replaceChildren();
+  document.getElementById('members-block').hidden = !siteMembers.length;
   siteMembers.forEach((m) => {
     const card = document.createElement('article');
     card.className = 'member-card';
@@ -1057,25 +1065,63 @@ document.addEventListener('click', (event) => {
   navigate(url.pathname);
 });
 
-// Carrusel del tour científico: desplazamiento con imanes (scroll-snap), flechas, puntos y teclado.
+// Carrusel con imanes (scroll-snap), flechas, puntos, teclado y avance automático cada 4 segundos.
+const setupCarousel = ({ track, dots, prev, next, view }) => {
+  const slides = [...track.children];
+  const visible = () => !view.hidden && !document.hidden;
+  const index = () => Math.round(track.scrollLeft / (track.clientWidth || 1));
+  const goTo = (i) => track.scrollTo({ left: Math.max(0, Math.min(slides.length - 1, i)) * track.clientWidth, behavior: 'smooth' });
+  dots.replaceChildren(...slides.map((_, i) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.setAttribute('aria-label', `Ir a la foto ${i + 1}`);
+    dot.addEventListener('click', () => goTo(i));
+    return dot;
+  }));
+  const update = () => { const i = index(); [...dots.children].forEach((d, n) => d.classList.toggle('on', n === i)); };
+  const forward = () => goTo(index() === slides.length - 1 ? 0 : index() + 1);
+  track.addEventListener('scroll', () => window.requestAnimationFrame(update));
+  window.addEventListener('resize', update);
+  prev.addEventListener('click', () => goTo(index() === 0 ? slides.length - 1 : index() - 1));
+  next.addEventListener('click', forward);
+  let timer;
+  const stop = () => clearInterval(timer);
+  const play = () => { stop(); timer = setInterval(() => { if (visible()) forward(); }, 4000); };
+  document.addEventListener('keydown', (e) => {
+    if (view.hidden) return;
+    if (e.key === 'ArrowLeft') goTo(index() - 1);
+    if (e.key === 'ArrowRight') goTo(index() + 1);
+    play();
+  });
+  const area = track.parentElement;
+  area.addEventListener('mouseenter', stop);
+  area.addEventListener('mouseleave', play);
+  area.addEventListener('click', play);
+  update();
+  play();
+};
+
+const slideList = (track, urls, label) => {
+  const base = window.SITE_BASE || '';
+  track.replaceChildren(...urls.map((src, n) => {
+    const li = document.createElement('li');
+    li.className = 'tour-slide';
+    const img = document.createElement('img');
+    img.src = src.startsWith('/') ? base + src : src;
+    img.alt = `${label}: foto ${n + 1} de ${urls.length}`;
+    if (n) img.loading = 'lazy';
+    li.append(img);
+    return li;
+  }));
+};
+const lines = (value) => (value || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+// Tour científico: contenido editable desde el panel (Servicios); si está vacío se conserva el de la página.
 (() => {
   const track = document.getElementById('tour-track');
   if (!track) return;
-  // Contenido editable desde el panel (Servicios); si está vacío se conserva el texto original de la página.
-  const base = window.SITE_BASE || '';
-  const urls = (siteSettings.tourImages || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (urls.length) {
-    track.replaceChildren(...urls.map((src, n) => {
-      const li = document.createElement('li');
-      li.className = 'tour-slide';
-      const img = document.createElement('img');
-      img.src = src.startsWith('/') ? base + src : src;
-      img.alt = `Tour científico: foto ${n + 1} de ${urls.length}`;
-      if (n) img.loading = 'lazy';
-      li.append(img);
-      return li;
-    }));
-  }
+  const urls = lines(siteSettings.tourImages);
+  if (urls.length) slideList(track, urls, 'Tour científico');
   const info = document.querySelector('.tour-info');
   const blocks = (siteSettings.tourText || '').split(/\r?\n\s*\r?\n/).map((b) => b.trim()).filter(Boolean);
   if (info && blocks.length) {
@@ -1089,44 +1135,93 @@ document.addEventListener('click', (event) => {
       return node;
     }));
   }
-  const slides = [...track.children];
-  const dots = document.getElementById('tour-dots');
-  const index = () => Math.round(track.scrollLeft / track.clientWidth);
-  const goTo = (i) => track.scrollTo({ left: Math.max(0, Math.min(slides.length - 1, i)) * track.clientWidth, behavior: 'smooth' });
-  slides.forEach((_, i) => {
-    const dot = document.createElement('button');
-    dot.type = 'button';
-    dot.setAttribute('aria-label', `Ir a la foto ${i + 1}`);
-    dot.addEventListener('click', () => goTo(i));
-    dots.append(dot);
-  });
-  const update = () => {
-    const i = index();
-    [...dots.children].forEach((d, n) => d.classList.toggle('on', n === i));
-  };
-  track.addEventListener('scroll', () => window.requestAnimationFrame(update));
-  window.addEventListener('resize', update);
-  document.getElementById('tour-prev').addEventListener('click', () => goTo(index() === 0 ? slides.length - 1 : index() - 1));
-  document.getElementById('tour-next').addEventListener('click', () => goTo(index() === slides.length - 1 ? 0 : index() + 1));
-  document.addEventListener('keydown', (e) => {
-    if (document.getElementById('tour-cientifico').hidden) return;
-    if (e.key === 'ArrowLeft') goTo(index() - 1);
-    if (e.key === 'ArrowRight') goTo(index() + 1);
-  });
-  let timer;
-  const next = () => goTo(index() === slides.length - 1 ? 0 : index() + 1);
-  const stop = () => clearInterval(timer);
-  const play = () => { stop(); timer = setInterval(() => { if (!document.getElementById('tour-cientifico').hidden && !document.hidden) next(); }, 4000); };
-  const area = track.parentElement;
-  area.addEventListener('mouseenter', stop);
-  area.addEventListener('mouseleave', play);
-  area.addEventListener('click', play);
-  document.addEventListener('keydown', play);
-  update();
-  play();
+  setupCarousel({ track, dots: document.getElementById('tour-dots'), prev: document.getElementById('tour-prev'), next: document.getElementById('tour-next'), view: document.getElementById('tour-cientifico') });
+})();
+
+// Fotos giratorias del personal en «Acerca» (se agregan desde el panel; sin fotos el bloque no aparece).
+(() => {
+  const urls = lines(siteSettings.staffImages);
+  if (!urls.length) return;
+  const track = document.getElementById('staff-track');
+  slideList(track, urls, 'Personal del Herbario SURCO');
+  document.getElementById('staff-block').hidden = false;
+  setupCarousel({ track, dots: document.getElementById('staff-dots'), prev: document.getElementById('staff-prev'), next: document.getElementById('staff-next'), view: document.getElementById('acerca') });
+})();
+
+// Repositorio de tesis.
+const theses = typeof thesesItems === 'undefined' ? [] : thesesItems;
+const renderTheses = () => {
+  const term = document.getElementById('thesis-query').value;
+  const found = theses.filter((t) => contains([t.title, t.author, t.program, t.level, t.advisor, t.year, ...(t.keywords || [])].join(' '), term));
+  document.getElementById('thesis-count').textContent = theses.length
+    ? `${found.length} de ${theses.length} ${theses.length === 1 ? 'trabajo' : 'trabajos'}`
+    : '';
+  const list = document.getElementById('thesis-list');
+  if (!theses.length) { list.replaceChildren(createElement('li', 'thesis-empty', 'Aún no hay tesis registradas en el repositorio.')); return; }
+  list.replaceChildren(...found.map((t) => {
+    const li = createElement('li', 'thesis-item');
+    li.append(createElement('h3', '', t.title));
+    li.append(createElement('p', 'thesis-meta', [t.author, t.year, [t.level, t.program].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')));
+    if (t.advisor) li.append(createElement('p', 'thesis-meta', `Director(a): ${t.advisor}`));
+    if (t.abstract) {
+      const details = document.createElement('details');
+      details.append(createElement('summary', '', 'Resumen'), createElement('p', '', t.abstract));
+      li.append(details);
+    }
+    if (t.keywords?.length) li.append(createElement('p', 'thesis-keys', `Palabras clave: ${t.keywords.join(', ')}`));
+    const href = /^\/uploads\//.test(t.file || '') ? (window.SITE_BASE || '') + t.file : /^https?:\/\//i.test(t.file || '') ? t.file : '';
+    if (href) {
+      const a = createElement('a', 'service-btn thesis-file', /\.pdf$/i.test(href) ? 'Ver documento (PDF)' : 'Ver documento');
+      a.href = href;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      li.append(a);
+    }
+    return li;
+  }));
+};
+document.getElementById('thesis-query').addEventListener('input', renderTheses);
+
+// Registro de visitantes (página abierta con el código QR del herbario).
+document.getElementById('register-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const msg = document.getElementById('reg-msg');
+  const say = (text, ok) => { msg.textContent = text; msg.classList.toggle('ok', Boolean(ok)); msg.hidden = !text; };
+  const body = { firstName: document.getElementById('reg-first').value.trim(), lastName: document.getElementById('reg-last').value.trim(), email: document.getElementById('reg-email').value.trim() };
+  if (body.firstName.length < 2) return say('Escriba su nombre.');
+  if (body.lastName.length < 2) return say('Escriba su apellido.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return say('Escriba un correo electrónico válido.');
+  if (window.SITE_STATIC) {
+    window.location.href = `mailto:herbario@usco.edu.co?subject=${encodeURIComponent('Registro de visitante')}&body=${encodeURIComponent(`Nombre: ${body.firstName}\nApellido: ${body.lastName}\nCorreo: ${body.email}`)}`;
+    return say('Se abrió su programa de correo para enviar el registro.', true);
+  }
+  const send = document.getElementById('reg-send');
+  send.disabled = true;
+  try {
+    const response = await fetch('/api/registro', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'herbario' }, body: JSON.stringify(body) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'No se pudo guardar el registro.');
+    event.target.reset();
+    say('¡Registro guardado! Gracias por visitar el Herbario SURCO.', true);
+  } catch (error) {
+    say(error.message);
+  } finally {
+    send.disabled = false;
+  }
+});
+
+// Contador de visitantes: una visita por sesión del navegador (no se cuenta en la copia estática).
+(() => {
+  if (window.SITE_STATIC) return;
+  try {
+    if (sessionStorage.getItem('surcoVisita')) return;
+    sessionStorage.setItem('surcoVisita', '1');
+  } catch { /* sin almacenamiento: se cuenta igual */ }
+  fetch('/api/visita', { method: 'POST', headers: { 'X-Requested-With': 'herbario' }, keepalive: true }).catch(() => {});
 })();
 window.addEventListener('popstate', showView);
 applySiteData();
+renderTheses();
 renderPublications();
 renderLibrary();
 renderStats();

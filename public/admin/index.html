@@ -6,8 +6,9 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Administración · Herbario SURCO</title>
   <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg?v=21">
-  <link rel="stylesheet" href="admin.css?v=22">
-  <script src="admin.js?v=22" defer></script>
+  <link rel="stylesheet" href="admin.css?v=23">
+  <script src="qrcode.js?v=23" defer></script>
+  <script src="admin.js?v=23" defer></script>
 </head>
 <body>
   <main id="login-view" class="login" hidden>
@@ -18,7 +19,25 @@
       <label>Contraseña<input id="login-pass" name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
       <p id="login-error" class="error" role="alert"></p>
       <button class="btn" type="submit">Entrar</button>
+      <button class="linklike" id="forgot-link" type="button">¿Olvidó su contraseña?</button>
       <a class="back" href="/">← Volver al sitio</a>
+    </form>
+    <form id="forgot-form" class="login-card" hidden>
+      <h1>Recuperar contraseña</h1>
+      <p>Escriba el correo de su cuenta. Le enviaremos un enlace para crear una contraseña nueva.</p>
+      <label>Correo<input id="forgot-email" type="email" autocomplete="username" required maxlength="150"></label>
+      <p id="forgot-msg" class="error" role="alert"></p>
+      <button class="btn" type="submit">Enviar enlace</button>
+      <button class="linklike back-login" type="button">← Volver a iniciar sesión</button>
+    </form>
+    <form id="reset-form" class="login-card" hidden>
+      <h1>Contraseña nueva</h1>
+      <p>Mínimo 10 caracteres, con letras y números.</p>
+      <label>Contraseña nueva<input id="reset-pass" type="password" autocomplete="new-password" required maxlength="200"></label>
+      <label>Repita la contraseña<input id="reset-pass2" type="password" autocomplete="new-password" required maxlength="200"></label>
+      <p id="reset-msg" class="error" role="alert"></p>
+      <button class="btn" type="submit">Guardar contraseña</button>
+      <button class="linklike back-login" type="button">← Volver a iniciar sesión</button>
     </form>
   </main>
 

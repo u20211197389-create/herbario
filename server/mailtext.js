@@ -12,3 +12,19 @@ export const buildDecisionMail = ({ kind, email, catalogNumber }, status, token,
   }
   return { to: email, subject: `Herbario SURCO: respuesta a su solicitud de ${kind === 'descarga' ? 'descarga' : 'imagen'}`, text };
 };
+
+const SIGN = '\n\nHerbario SURCO\nUniversidad Surcolombiana\nherbario@usco.edu.co';
+
+// Enlace para crear una contraseña nueva (válido 1 hora).
+export const buildResetMail = (email, token, origin) => ({
+  to: email,
+  subject: 'Herbario SURCO: recuperar la contraseña del panel',
+  text: `Hola,\n\nRecibimos una solicitud para restablecer la contraseña de su cuenta del panel de administración del Herbario SURCO. Para crear una contraseña nueva, abra este enlace (válido por 1 hora):\n\n${origin}/admin/?restablecer=${token}\n\nSi usted no lo solicitó, ignore este mensaje: su contraseña actual sigue funcionando.${SIGN}`,
+});
+
+// Confirmación del registro hecho con el código QR (Formato 02).
+export const buildRegistrationMail = ({ firstName, lastName, email }) => ({
+  to: email,
+  subject: 'Herbario SURCO: registro recibido',
+  text: `Hola ${firstName} ${lastName},\n\nSu registro en el Herbario SURCO quedó guardado con estos datos:\n\nNombre: ${firstName}\nApellido: ${lastName}\nCorreo: ${email}\nFecha: ${new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' })}\n\nGracias por visitarnos.${SIGN}`,
+});

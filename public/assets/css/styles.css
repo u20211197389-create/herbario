@@ -716,3 +716,61 @@ main { padding-bottom: 40px; }
 .tour-info h3{font-family:Georgia,"Times New Roman",serif;font-weight:400;color:#111;font-size:1.35rem;margin:1.8rem 0 .6rem}
 .tour-info .tour-note{margin-top:1.6rem;padding:1rem 1.2rem;background:#faf7f2;border-left:4px solid #e0b323;border-radius:8px}.panel.about .history-text h4 { margin: 26px 0 8px; font-size: 22px; font-weight: 600; color: var(--maroon, #7f1d1d); }
 .panel.about .history-text p { margin: 0 0 14px; }
+
+/* Textos con varios párrafos (Acerca, misión, visión y términos de uso) */
+.rich-text p{margin:0 0 14px;line-height:1.7;text-align:justify}
+.rich-text h4{margin:24px 0 8px;font-size:20px;font-weight:600;color:var(--maroon)}
+.rich-text blockquote{margin:10px 0 18px;padding:14px 18px;background:#faf7f2;border-left:4px solid var(--gold);border-radius:8px;font-style:italic}
+
+/* Misión y visión */
+.mv-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:30px 0}
+.mv-card{position:relative;padding:26px 26px 12px;border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 6px 22px rgba(139,26,26,.08);overflow:hidden}
+.mv-card::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:linear-gradient(90deg,var(--maroon),var(--gold))}
+.panel.about .mv-card h3{margin:0 0 12px;color:var(--maroon)}
+@media(max-width:800px){.mv-grid{grid-template-columns:1fr}}
+
+/* Fotos giratorias del personal */
+.staff-block{margin:30px 0}
+.staff-block .tour-track{aspect-ratio:16/9}
+
+/* Contacto: persona responsable */
+.contact-person{margin:18px 0 6px;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.contact-person h3{margin:0 0 6px;font-size:1.4rem;color:#555}
+.contact-person p{margin:4px 0;color:#555}
+
+/* Normas de consulta de la colección */
+.rules-lead{max-width:none;line-height:1.7}
+.rules-list{counter-reset:regla;list-style:none;margin:24px 0 0;padding:0;display:grid;gap:16px}
+.rules-list>li{counter-increment:regla;position:relative;padding:18px 20px 8px 70px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.rules-list>li::before{content:counter(regla);position:absolute;left:18px;top:18px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--maroon);color:#fff;font-weight:700}
+.rules-list h3{margin:4px 0 8px;font-size:1.2rem}
+.rules-list p,.rules-list li li{line-height:1.65;text-align:justify}
+.rules-list ul{margin:0 0 12px;padding-left:20px}
+
+/* Apoyo a la colección */
+.support-lead{font-family:Georgia,"Times New Roman",serif;font-size:1.35rem;font-style:italic}
+.support-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin:22px 0}
+.support-card{padding:22px;border:1px solid var(--line);border-radius:14px;background:#fff;box-shadow:0 6px 20px rgba(0,0,0,.06)}
+.support-card h3{margin:0 0 12px;color:var(--maroon);font-size:1.25rem}
+.support-card p{line-height:1.65;text-align:left;max-width:none}
+.support-note{margin-top:10px;padding:16px 20px;background:#faf7f2;border-left:4px solid var(--gold);border-radius:8px;font-weight:600}
+@media(max-width:1000px){.support-grid{grid-template-columns:1fr}}
+
+/* Repositorio de tesis */
+.thesis-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:14px}
+.thesis-item{padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.thesis-item h3{margin:0 0 6px;font-size:1.2rem}
+.thesis-meta{margin:2px 0;color:var(--muted)}
+.thesis-keys{margin:8px 0 0;font-size:.92rem;color:var(--muted)}
+.thesis-item details{margin-top:8px}
+.thesis-item summary{cursor:pointer;color:var(--maroon);font-weight:600}
+.thesis-file{display:inline-block;margin-top:12px}
+.thesis-empty{color:var(--muted);font-style:italic}
+
+/* Registro de visitantes (código QR) */
+.register-form{display:grid;gap:14px;max-width:460px;margin-top:18px}
+.register-form label{display:grid;gap:6px;font-weight:600}
+.register-form input{font:inherit;padding:10px 12px;border:1px solid #bbb;border-radius:8px}
+.register-form .req{color:var(--maroon)}
+.register-form .btn-send{justify-self:start;padding:11px 26px;border:0;border-radius:8px;font:inherit;font-weight:600;color:#fff;cursor:pointer}
+.service-card p a{color:var(--maroon);font-weight:600;text-decoration:underline}

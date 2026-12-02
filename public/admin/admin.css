@@ -180,3 +180,17 @@ dialog::backdrop { background:rgba(20,20,30,.5); backdrop-filter:blur(2px); }
 .place-list li.hint{padding:.6rem .9rem}
 .place-list button{display:block;width:100%;text-align:left;border:0;background:none;padding:.6rem .9rem;font:inherit;color:#222;cursor:pointer;line-height:1.35}
 .place-list button:hover,.place-list button:focus{background:#f6eded}
+
+/* Recuperar contraseña */
+.linklike { background:none; border:0; padding:0; color:var(--maroon); text-decoration:underline; cursor:pointer; font:inherit; font-size:.9rem; justify-self:start; }
+.ok-msg { color:#2c5a20; min-height:1.2em; font-size:.9rem; }
+/* Contador de visitantes */
+.visit-chart { display:flex; align-items:flex-end; gap:3px; height:120px; padding:8px; border:1px solid var(--line); border-radius:4px; background:#fff; }
+.visit-chart span { flex:1; min-width:4px; background:var(--maroon); border-radius:2px 2px 0 0; }
+/* Código QR del registro */
+.qr-card { display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
+.qr-canvas { width:220px; height:220px; image-rendering:pixelated; border:1px solid var(--line); }
+.gallery-field { margin:8px 0 16px; }
+.gallery-field h3 { margin:12px 0 4px; font-size:1rem; }
+p.pre { white-space:pre-line; }
+label input, label select, label textarea { font-weight:400; }
