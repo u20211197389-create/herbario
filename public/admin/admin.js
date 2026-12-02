@@ -502,7 +502,9 @@ const visitsCard = (v) => {
       el('div', {}, el('h4', {}, '¿Cuántas veces ve el sitio cada persona?'),
         table(['Veces', 'Personas'], (v.buckets || []).map((b) => el('tr', {}, el('td', {}, b.label), el('td', {}, String(b.people)))))),
       el('div', {}, el('h4', {}, 'Visitantes más frecuentes'),
-        (v.top || []).length ? table(['Visitante', 'Visitas', 'Días distintos', 'Primera', 'Última'], v.top.map((t) => el('tr', {}, el('td', {}, `Visitante ${t.code}`), el('td', {}, String(t.visits)), el('td', {}, String(t.days)), el('td', {}, t.first), el('td', {}, t.last))))
+        (v.top || []).length ? table(['Visitante', 'Dispositivo', 'Visitas', 'Días distintos', 'Primera', 'Última'], v.top.map((t) => el('tr', {},
+          el('td', { title: `Código anónimo: ${t.code}` }, t.number ? `Visitante n.º ${t.number}` : `Visitante ${t.code.slice(0, 8)}`), el('td', {}, t.device || '—'),
+          el('td', {}, String(t.visits)), el('td', {}, String(t.days)), el('td', {}, t.first), el('td', {}, t.last))))
           : el('p', { class: 'hint' }, 'Todavía no hay visitantes con código.'))),
     v.since ? el('p', { class: 'hint' }, `El conteo de personas empezó el ${v.since}; las visitas anteriores a esa fecha solo suman en el total de visitas.`) : '');
 };

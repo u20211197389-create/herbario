@@ -226,3 +226,4 @@ tr.clickable:hover td { background:#fbf6f6; }
 .visit-tables { display:grid; grid-template-columns:1fr 2fr; gap:18px; margin-top:16px; }
 .visit-tables h4 { margin:0 0 8px; font-size:.95rem; }
 @media (max-width:900px) { .visit-tables { grid-template-columns:1fr; } }
+.visit-tables td { white-space:nowrap; }

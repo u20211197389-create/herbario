@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS theses (id INTEGER PRIMARY KEY AUTOINCREMENT, ${colum
 CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, ${columns(ENTITIES.activities).join(', ')});
 CREATE TABLE IF NOT EXISTS visits (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS visitor_days (day TEXT NOT NULL, vid TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, vid));
+CREATE TABLE IF NOT EXISTS visitors (n INTEGER PRIMARY KEY AUTOINCREMENT, vid TEXT NOT NULL UNIQUE, device TEXT NOT NULL DEFAULT '', firstDay TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS registrations (
   id INTEGER PRIMARY KEY AUTOINCREMENT, firstName TEXT NOT NULL, lastName TEXT NOT NULL, email TEXT NOT NULL,
   createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -47,6 +48,8 @@ if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'displa
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'role')) {
   db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'administrador'");
 }
+// Personas contadas antes de existir la tabla visitors: reciben su número por orden de primera visita.
+db.exec("INSERT OR IGNORE INTO visitors (vid, device, firstDay) SELECT vid, '', MIN(day) FROM visitor_days GROUP BY vid ORDER BY MIN(day), vid");
 {
   const have = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((c) => c.name));
   for (const [name, type] of REGISTRATION_COLUMNS) if (!have.has(name)) db.exec(`ALTER TABLE registrations ADD COLUMN ${name} ${type}`);

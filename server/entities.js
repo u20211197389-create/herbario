@@ -107,9 +107,18 @@ export const visitorSummary = (people) => {
   const buckets = [['1 vez', 1, 1], ['2 a 3 veces', 2, 3], ['4 a 10 veces', 4, 10], ['Más de 10 veces', 11, Infinity]]
     .map(([label, min, max]) => ({ label, people: people.filter((p) => p.visits >= min && p.visits <= max).length }));
   const top = [...people].sort((a, b) => b.visits - a.visits || (a.last < b.last ? 1 : -1)).slice(0, 10)
-    .map((p) => ({ code: String(p.vid).slice(0, 6).toUpperCase(), visits: p.visits, days: p.days, first: p.first, last: p.last }));
+    .map((p) => ({ number: p.number || null, device: p.device || '', code: String(p.vid).toUpperCase(), visits: p.visits, days: p.days, first: p.first, last: p.last }));
   const visits = people.reduce((a, p) => a + p.visits, 0);
   return { people: people.length, visits, returning: people.filter((p) => p.days > 1).length, average: people.length ? Math.round((visits / people.length) * 10) / 10 : 0, buckets, top };
+};
+
+// Tipo de dispositivo y navegador a partir del User-Agent (no identifica a la persona).
+export const deviceLabel = (ua) => {
+  const u = String(ua || '');
+  const os = /Android/i.test(u) ? 'Android' : /iPhone|iPod/i.test(u) ? 'iPhone' : /iPad/i.test(u) ? 'iPad' : /Windows/i.test(u) ? 'Windows' : /Macintosh|Mac OS X/i.test(u) ? 'Mac' : /CrOS/i.test(u) ? 'Chromebook' : /Linux/i.test(u) ? 'Linux' : '';
+  const kind = /iPad|Tablet/i.test(u) || (/Android/i.test(u) && !/Mobile/i.test(u)) ? 'Tableta' : /Mobi|iPhone|Android/i.test(u) ? 'Celular' : os ? 'Computador' : 'Dispositivo';
+  const browser = /Edg\//.test(u) ? 'Edge' : /OPR\/|Opera/.test(u) ? 'Opera' : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /CriOS|Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : '';
+  return [kind, os].filter(Boolean).join(' ') + (browser ? ` · ${browser}` : '');
 };
 
 // Fecha de hoy en Colombia (UTC-5), para el contador de visitas.

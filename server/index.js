@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { db, ROOT, UPLOAD_DIR, ENTITIES, insert, update, remove, list, clean, getSettings, saveSettings, publicData } from './db.js';
 import { mailConfigured, sendMail } from './mailer.js';
 import { buildDecisionMail, buildResetMail, buildRegistrationMail } from './mailtext.js';
-import { parseRegistration, todayCO, daysBefore, visitorSummary } from './entities.js';
+import { parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel } from './entities.js';
 import { hashPassword, verifyPassword, newToken, hashToken, passwordProblem } from './security.js';
 
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -174,7 +174,10 @@ const handleApi = async (req, res, url) => {
     if (!tooMany(`visit:${ip}`, 300, 60 * 60 * 1000)) {
       const day = todayCO();
       db.prepare('INSERT INTO visits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1').run(day);
-      if (/^[a-f0-9]{16,40}$/.test(vid)) db.prepare('INSERT INTO visitor_days (day, vid, count) VALUES (?, ?, 1) ON CONFLICT(day, vid) DO UPDATE SET count = count + 1').run(day, vid);
+      if (/^[a-f0-9]{16,40}$/.test(vid)) {
+        db.prepare('INSERT INTO visitor_days (day, vid, count) VALUES (?, ?, 1) ON CONFLICT(day, vid) DO UPDATE SET count = count + 1').run(day, vid);
+        db.prepare('INSERT OR IGNORE INTO visitors (vid, device, firstDay) VALUES (?, ?, ?)').run(vid, deviceLabel(req.headers['user-agent']), day);
+      }
     }
     return json(res, 200, { ok: true });
   }
@@ -311,7 +314,7 @@ const handleApi = async (req, res, url) => {
     const days = db.prepare('SELECT v.day, v.count, (SELECT COUNT(*) FROM visitor_days d WHERE d.day = v.day) AS people FROM visits v ORDER BY v.day DESC LIMIT 365').all().map((r) => ({ ...r }));
     const total = db.prepare('SELECT COALESCE(SUM(count), 0) AS n FROM visits').get().n;
     const peopleSince = (day) => db.prepare('SELECT COUNT(DISTINCT vid) AS n FROM visitor_days WHERE day >= ?').get(day).n;
-    const people = db.prepare('SELECT vid, SUM(count) AS visits, COUNT(*) AS days, MIN(day) AS first, MAX(day) AS last FROM visitor_days GROUP BY vid').all().map((r) => ({ ...r }));
+    const people = db.prepare('SELECT d.vid, SUM(d.count) AS visits, COUNT(*) AS days, MIN(d.day) AS first, MAX(d.day) AS last, v.n AS number, v.device FROM visitor_days d LEFT JOIN visitors v ON v.vid = d.vid GROUP BY d.vid').all().map((r) => ({ ...r }));
     const since = db.prepare('SELECT MIN(day) AS d FROM visitor_days').get().d;
     return json(res, 200, { total, today, days, since, peopleToday: peopleSince(today), people7: peopleSince(daysBefore(today, 6)), people30: peopleSince(daysBefore(today, 29)), peopleMonth: peopleSince(`${today.slice(0, 7)}-01`), ...visitorSummary(people), visits: undefined, peopleTotal: people.length });
   }
