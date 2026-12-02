@@ -1,4 +1,4 @@
-import { ENTITIES, SETTING_KEYS, ROTATING_ROLES, REGISTRATION_COLUMNS, columns, clean, requiredError, passwordProblem, settingProblem, parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel, cleanVisitPath, VISITORS_SQL, visitorRow } from '../server/entities.js';
+import { parseAccountRequest, ENTITIES, SETTING_KEYS, ROTATING_ROLES, REGISTRATION_COLUMNS, columns, clean, requiredError, passwordProblem, settingProblem, parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel, cleanVisitPath, VISITORS_SQL, visitorRow } from '../server/entities.js';
 import { buildDecisionMail, buildResetMail, buildRegistrationMail } from '../server/mailtext.js';
 import { mailConfigured, sendMail } from './mailer.js';
 
@@ -212,6 +212,7 @@ const ensureSchema = (env) => {
       env.DB.prepare('CREATE TABLE IF NOT EXISTS visitor_pages (vid TEXT NOT NULL, path TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, last TEXT NOT NULL, PRIMARY KEY (vid, path))'),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS visitors (n INTEGER PRIMARY KEY AUTOINCREMENT, vid TEXT NOT NULL UNIQUE, device TEXT NOT NULL DEFAULT '', firstDay TEXT NOT NULL)"),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS registrations (id INTEGER PRIMARY KEY AUTOINCREMENT, firstName TEXT NOT NULL, lastName TEXT NOT NULL, email TEXT NOT NULL, createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)'),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS account_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', passwordHash TEXT, userId INTEGER, status TEXT NOT NULL DEFAULT 'pendiente', createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, decidedAt TEXT)"),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS password_resets (tokenHash TEXT PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt INTEGER NOT NULL)'),
     ]);
     for (const t of ['visits', 'visitor_days']) {
@@ -315,9 +316,15 @@ const handleApi = async (request, env, url, ctx) => {
   if (route === '/api/password/olvido' && method === 'POST') {
     if (await blockedMinutes(env, `forgot:${ip}`, 5)) throw new HttpError(429, 'Demasiados intentos. Intente de nuevo más tarde.');
     await hit(env, `forgot:${ip}`, 60 * 60 * 1000);
-    if (!mailConfigured(env)) throw new HttpError(503, 'El envío de correos no está configurado. Pida a un administrador que le asigne una contraseña nueva desde «Usuarios».');
     const who = String((await readJson(request, 2_000)).email || '').trim().toLowerCase().slice(0, 150);
     const row = who ? await env.DB.prepare('SELECT id, username, email FROM users WHERE lower(email) = ? OR lower(username) = ?').bind(who, who).first() : null;
+    // Sin correo configurado, la solicitud le llega al administrador en el panel (Usuarios → Solicitudes de acceso).
+    if (!mailConfigured(env)) {
+      if (row && !(await env.DB.prepare("SELECT 1 FROM account_requests WHERE kind = 'contraseña' AND userId = ? AND status = 'pendiente'").bind(row.id).first())) {
+        await env.DB.prepare("INSERT INTO account_requests (kind, email, userId) VALUES ('contraseña', ?, ?)").bind(who, row.id).run();
+      }
+      return json(200, { ok: true, viaAdmin: true });
+    }
     const to = row && [row.email, row.username].find((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x || ''));
     if (to) {
       const token = newToken();
@@ -328,6 +335,18 @@ const handleApi = async (request, env, url, ctx) => {
       try { await sendMail(env, buildResetMail(to, token, origin)); } catch (e) { console.error('Error enviando correo:', e.message); }
     }
     return json(200, { ok: true });
+  }
+
+  // Solicitud de cuenta del panel: queda pendiente hasta que un administrador la apruebe y elija el tipo de usuario.
+  if (route === '/api/cuenta/solicitud' && method === 'POST') {
+    if (await blockedMinutes(env, `acct:${ip}`, 5)) throw new HttpError(429, 'Demasiadas solicitudes. Intente de nuevo más tarde.');
+    await hit(env, `acct:${ip}`, 60 * 60 * 1000);
+    const { value, error } = parseAccountRequest(await readJson(request, 5_000));
+    if (error) throw new HttpError(400, error);
+    if (await env.DB.prepare('SELECT 1 FROM users WHERE lower(username) = ? OR lower(email) = ?').bind(value.email, value.email).first()) throw new HttpError(409, 'Ya existe una cuenta con ese correo. Si no recuerda la contraseña, use «¿Olvidó su contraseña?».');
+    if (await env.DB.prepare("SELECT 1 FROM account_requests WHERE kind = 'cuenta' AND email = ? AND status = 'pendiente'").bind(value.email).first()) throw new HttpError(409, 'Ya hay una solicitud pendiente con ese correo. Espere a que un administrador la revise.');
+    await env.DB.prepare("INSERT INTO account_requests (kind, name, email, reason, passwordHash) VALUES ('cuenta', ?, ?, ?, ?)").bind(value.name, value.email, value.reason, await hashPassword(value.password)).run();
+    return json(201, { ok: true });
   }
 
   if (route === '/api/password/restablecer' && method === 'POST') {
@@ -501,6 +520,43 @@ const handleApi = async (request, env, url, ctx) => {
       await env.DB.prepare('DELETE FROM image_requests WHERE id = ?').bind(id).run();
       return json(200, { ok: true });
     }
+  }
+
+  // Solicitudes de acceso: cuentas nuevas y contraseñas olvidadas (solo el administrador).
+  const acctMatch = route.match(/^\/api\/admin\/solicitudes-cuenta(?:\/(\d+))?$/);
+  if (acctMatch) {
+    if (user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede gestionar las solicitudes de acceso.');
+    const id = acctMatch[1] ? Number(acctMatch[1]) : null;
+    if (!id && method === 'GET') return json(200, (await env.DB.prepare("SELECT id, kind, name, email, reason, userId, status, createdAt, decidedAt FROM account_requests ORDER BY (status = 'pendiente') DESC, id DESC LIMIT 300").all()).results);
+    const r = id ? await env.DB.prepare('SELECT * FROM account_requests WHERE id = ?').bind(id).first() : null;
+    if (!r) throw new HttpError(404, 'Solicitud no encontrada.');
+    if (method === 'DELETE') { await env.DB.prepare('DELETE FROM account_requests WHERE id = ?').bind(id).run(); return json(200, { ok: true }); }
+    if (method !== 'POST') throw new HttpError(405, 'Método no permitido.');
+    if (r.status !== 'pendiente') throw new HttpError(400, 'Esta solicitud ya fue atendida.');
+    const b = await readJson(request, 5_000);
+    const close = (status) => env.DB.prepare('UPDATE account_requests SET status = ?, passwordHash = NULL, decidedAt = CURRENT_TIMESTAMP WHERE id = ?').bind(status, id);
+    if (b.action === 'rechazar') { await close('rechazada').run(); return json(200, { ok: true }); }
+    if (r.kind === 'cuenta' && b.action === 'aprobar') {
+      if (!['administrador', 'curador', 'pasante', 'auxiliar', 'monitor'].includes(b.role)) throw new HttpError(400, 'Seleccione un tipo de usuario válido.');
+      if (await env.DB.prepare('SELECT 1 FROM users WHERE lower(username) = ? OR lower(email) = ?').bind(r.email, r.email).first()) throw new HttpError(409, 'Ya existe un usuario con ese correo.');
+      await env.DB.batch([
+        env.DB.prepare('INSERT INTO users (username, passwordHash, role, displayName, email) VALUES (?, ?, ?, ?, ?)').bind(r.email, r.passwordHash, b.role, r.name, r.email),
+        close('aprobada'),
+      ]);
+      return json(200, { ok: true });
+    }
+    if (r.kind === 'contraseña' && b.action === 'restablecer') {
+      const problem = passwordProblem(b.password);
+      if (problem) throw new HttpError(400, problem);
+      if (!(await env.DB.prepare('SELECT 1 FROM users WHERE id = ?').bind(r.userId).first())) throw new HttpError(404, 'El usuario ya no existe.');
+      await env.DB.batch([
+        env.DB.prepare('UPDATE users SET passwordHash = ? WHERE id = ?').bind(await hashPassword(b.password), r.userId),
+        env.DB.prepare('DELETE FROM sessions WHERE userId = ?').bind(r.userId),
+        close('atendida'),
+      ]);
+      return json(200, { ok: true });
+    }
+    throw new HttpError(400, 'Acción no válida.');
   }
 
   if (route === '/api/admin/users') {

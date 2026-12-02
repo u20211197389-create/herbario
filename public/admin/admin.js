@@ -575,8 +575,38 @@ const visitsCard = (v) => {
     v.since ? el('p', { class: 'hint' }, `El conteo de personas empezó el ${v.since}; las visitas anteriores a esa fecha solo suman en el total de visitas.`) : '');
 };
 
+const setUsersBadge = (n) => {
+  const b = document.querySelector('#tabs button[data-tab="users"]');
+  if (!b) return;
+  b.querySelector('.tab-badge')?.remove();
+  if (n) b.append(el('span', { class: 'tab-badge', title: 'Solicitudes de acceso pendientes' }, String(n)));
+};
+// Solicitudes de acceso: cuentas pedidas desde la pantalla de ingreso y contraseñas olvidadas sin correo configurado.
+const accessRequestsCard = (reqs) => {
+  const pending = reqs.filter((r) => r.status === 'pendiente');
+  setUsersBadge(pending.length);
+  const done = reqs.filter((r) => r.status !== 'pendiente').slice(0, 20);
+  const reload = () => renderUsers().catch(fail);
+  const act = async (r, body, ok) => { try { await api('POST', `/api/admin/solicitudes-cuenta/${r.id}`, body); toast(ok); reload(); } catch (e) { fail(e); } };
+  const rows = pending.map((r) => {
+    const role = el('select', { class: 'compact' }, ...Object.entries(ROLE_LABELS).filter(([k]) => k !== 'administrador').map(([value, label]) => el('option', { value, selected: value === 'monitor' }, label)), el('option', { value: 'administrador' }, 'Administrador'));
+    const pass = el('input', { type: 'password', placeholder: 'Contraseña nueva', maxLength: 200, autocomplete: 'new-password' });
+    const actions = r.kind === 'cuenta'
+      ? [role, el('button', { class: 'btn small', type: 'button', onclick: () => act(r, { action: 'aprobar', role: role.value }, 'Cuenta creada. Avísele a la persona que ya puede entrar.') }, 'Aprobar')]
+      : [pass, el('button', { class: 'btn small', type: 'button', onclick: () => act(r, { action: 'restablecer', password: pass.value }, 'Contraseña asignada. Comuníquesela a la persona por un medio seguro.') }, 'Asignar')];
+    return el('tr', {}, el('td', {}, fmtDate(r.createdAt)), el('td', {}, r.kind === 'cuenta' ? 'Cuenta nueva' : 'Olvidó la contraseña'),
+      el('td', {}, r.name || '—'), el('td', {}, r.email), el('td', {}, r.reason || '—'),
+      el('td', { class: 'request-actions' }, ...actions, el('button', { class: 'btn small danger', type: 'button', onclick: () => { if (confirm('¿Rechazar esta solicitud?')) act(r, { action: 'rechazar' }, 'Solicitud rechazada.'); } }, 'Rechazar')));
+  });
+  return el('div', { class: 'card' }, el('h3', {}, `Solicitudes de acceso${pending.length ? ` (${pending.length} pendiente${pending.length === 1 ? '' : 's'})` : ''}`),
+    el('p', { class: 'hint' }, 'Cuentas que se pidieron desde la pantalla de ingreso («¿No tiene cuenta? Solicitar acceso») y contraseñas olvidadas cuando el envío de correos no está configurado. Al aprobar una cuenta elija su tipo de usuario; la persona entra con el correo y la contraseña que escribió.'),
+    pending.length ? el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Fecha', 'Tipo', 'Nombre', 'Correo', 'Cargo o motivo', ''].map((h) => el('th', {}, h)))), el('tbody', {}, ...rows)))
+      : el('p', {}, 'No hay solicitudes pendientes.'),
+    done.length ? el('details', {}, el('summary', {}, 'Solicitudes atendidas'), el('ul', { class: 'done-list' }, ...done.map((r) => el('li', {}, `${fmtDate(r.createdAt)} · ${r.kind === 'cuenta' ? 'Cuenta' : 'Contraseña'} · ${r.email} · ${r.status}`)))) : '');
+};
+
 const renderUsers = async () => {
-  const users = await api('GET', '/api/admin/users');
+  const [users, reqs] = await Promise.all([api('GET', '/api/admin/users'), api('GET', '/api/admin/solicitudes-cuenta').catch(() => [])]);
   const body = el('tbody', {}, ...users.map((u) => el('tr', {}, el('td', {}, u.displayName ? u.displayName + ' (' + u.username + ')' : u.username), el('td', {}, ROLE_LABELS[u.role] || 'Administrador'), el('td', {}, u.createdAt),
     el('td', { class: 'actions' }, el('button', { class: 'btn small', type: 'button', onclick: () => openProfile(u, true) }, 'Editar'), ' ', el('button', { class: 'btn small danger', type: 'button', onclick: async () => {
       if (!confirm(`¿Eliminar al usuario ${u.username}?`)) return;
@@ -602,6 +632,7 @@ const renderUsers = async () => {
     try { await api('POST', '/api/admin/password', { current: cur.value, next: nxt.value }); cur.value = ''; nxt.value = ''; toast('Contraseña cambiada.'); } catch (e) { fail(e); }
   };
   $('panel').replaceChildren(el('h2', {}, 'Usuarios'),
+    accessRequestsCard(reqs),
     el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Correo o usuario'), el('th', {}, 'Tipo'), el('th', {}, 'Creado'), el('th', {}, ''))), body)),
     el('br'), addForm, pwForm);
 };
@@ -898,6 +929,7 @@ const showApp = (profile) => {
   });
   $('tabs').replaceChildren(...tabs);
   openTab(sessionStorage.getItem('adminTab'));
+  if (isAdmin()) api('GET', '/api/admin/solicitudes-cuenta').then((reqs) => setUsersBadge(reqs.filter((r) => r.status === 'pendiente').length)).catch(() => {});
 };
 
 $('login-form').addEventListener('submit', async (ev) => {
@@ -1007,7 +1039,20 @@ addPasswordToggles(document);
 new MutationObserver(() => addPasswordToggles(document)).observe(document.body, { childList: true, subtree: true });
 
 // ---------- Recuperar la contraseña ----------
-const loginPanels = (id) => ['login-form', 'forgot-form', 'reset-form'].forEach((p) => { $(p).hidden = p !== id; });
+const loginPanels = (id) => ['login-form', 'forgot-form', 'reset-form', 'signup-form'].forEach((p) => { $(p).hidden = p !== id; });
+$('signup-link').addEventListener('click', () => { loginPanels('signup-form'); $('signup-msg').textContent = ''; $('signup-name').focus(); });
+$('signup-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const msg = $('signup-msg');
+  msg.className = 'error'; msg.textContent = '';
+  if ($('signup-pass').value !== $('signup-pass2').value) { msg.textContent = 'Las dos contraseñas no coinciden.'; return; }
+  try {
+    await api('POST', '/api/cuenta/solicitud', { name: $('signup-name').value, email: $('signup-email').value, reason: $('signup-reason').value, password: $('signup-pass').value });
+    $('signup-form').reset();
+    msg.className = 'ok-msg';
+    msg.textContent = 'Solicitud enviada. Un administrador la revisará; cuando la apruebe podrá entrar con su correo y la contraseña que escribió.';
+  } catch (e) { msg.textContent = e.message; }
+});
 $('forgot-link').addEventListener('click', () => { loginPanels('forgot-form'); $('forgot-msg').textContent = ''; $('forgot-email').value = $('login-user').value; $('forgot-email').focus(); });
 document.querySelectorAll('.back-login').forEach((b) => b.addEventListener('click', () => { loginPanels('login-form'); history.replaceState({}, '', '/admin/'); }));
 $('forgot-form').addEventListener('submit', async (ev) => {
@@ -1015,9 +1060,11 @@ $('forgot-form').addEventListener('submit', async (ev) => {
   const msg = $('forgot-msg');
   msg.className = 'error'; msg.textContent = '';
   try {
-    await api('POST', '/api/password/olvido', { email: $('forgot-email').value });
+    const r = await api('POST', '/api/password/olvido', { email: $('forgot-email').value });
     msg.className = 'ok-msg';
-    msg.textContent = 'Si el correo pertenece a una cuenta del panel, le llegará un enlace para crear una contraseña nueva (válido 1 hora). Revise también la carpeta de spam.';
+    msg.textContent = r.viaAdmin
+      ? 'Solicitud enviada al administrador del herbario. Si el correo pertenece a una cuenta del panel, él le asignará una contraseña nueva y se la hará saber.'
+      : 'Si el correo pertenece a una cuenta del panel, le llegará un enlace para crear una contraseña nueva (válido 1 hora). Revise también la carpeta de spam.';
   } catch (e) { msg.textContent = e.message; }
 });
 $('reset-form').addEventListener('submit', async (ev) => {

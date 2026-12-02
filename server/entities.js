@@ -76,6 +76,19 @@ export const settingProblem = (k, v) => {
   return null;
 };
 
+// Solicitud de cuenta del panel hecha desde la pantalla de ingreso (la aprueba un administrador).
+export const parseAccountRequest = (b) => {
+  const name = String(b.name || '').trim().replace(/\s+/g, ' ');
+  const email = String(b.email || '').trim().toLowerCase();
+  const reason = String(b.reason || '').trim().replace(/\s+/g, ' ');
+  if (name.length < 3 || name.length > 80) return { error: 'Escriba su nombre completo (entre 3 y 80 caracteres).' };
+  if (email.length > 60 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: 'Escriba un correo electrónico válido (máximo 60 caracteres).' };
+  if (reason.length < 5 || reason.length > 300) return { error: 'Cuéntenos su cargo o para qué necesita la cuenta (entre 5 y 300 caracteres).' };
+  const problem = passwordProblem(b.password);
+  if (problem) return { error: problem };
+  return { value: { name, email, reason, password: b.password } };
+};
+
 // Registro de asistencia (formulario del código QR, formato EV-CAL-FO-03).
 export const parseRegistration = (b) => {
   const txt = (v) => String(v ?? '').trim().replace(/\s+/g, ' ');

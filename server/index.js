@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { db, ROOT, UPLOAD_DIR, ENTITIES, insert, update, remove, list, clean, getSettings, saveSettings, publicData } from './db.js';
 import { mailConfigured, sendMail } from './mailer.js';
 import { buildDecisionMail, buildResetMail, buildRegistrationMail } from './mailtext.js';
-import { parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel, cleanVisitPath, VISITORS_SQL, visitorRow } from './entities.js';
+import { parseAccountRequest, parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel, cleanVisitPath, VISITORS_SQL, visitorRow } from './entities.js';
 import { hashPassword, verifyPassword, newToken, hashToken, passwordProblem } from './security.js';
 
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -216,9 +216,15 @@ const handleApi = async (req, res, url) => {
   // Olvidé mi contraseña: se envía un enlace de 1 hora al correo de la cuenta. La respuesta no revela si existe.
   if (route === '/api/password/olvido' && method === 'POST') {
     if (tooMany(`forgot:${ip}`, 5, 60 * 60 * 1000)) throw new HttpError(429, 'Demasiados intentos. Intente de nuevo más tarde.');
-    if (!mailConfigured()) throw new HttpError(503, 'El envío de correos no está configurado. Pida a un administrador que le asigne una contraseña nueva desde «Usuarios».');
     const who = String((await readJson(req, 2_000)).email || '').trim().toLowerCase().slice(0, 150);
     const row = who && db.prepare('SELECT id, username, email FROM users WHERE lower(email) = ? OR lower(username) = ?').get(who, who);
+    // Sin correo configurado, la solicitud le llega al administrador en el panel (Usuarios → Solicitudes de acceso).
+    if (!mailConfigured()) {
+      if (row && !db.prepare("SELECT 1 FROM account_requests WHERE kind = 'contraseña' AND userId = ? AND status = 'pendiente'").get(row.id)) {
+        db.prepare("INSERT INTO account_requests (kind, email, userId) VALUES ('contraseña', ?, ?)").run(who, row.id);
+      }
+      return json(res, 200, { ok: true, viaAdmin: true });
+    }
     const to = row && [row.email, row.username].find((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x || ''));
     if (to) {
       const token = newToken();
@@ -227,6 +233,17 @@ const handleApi = async (req, res, url) => {
       try { await sendMail(buildResetMail(to, token, origin)); } catch (e) { console.error('Error enviando correo:', e.message); }
     }
     return json(res, 200, { ok: true });
+  }
+
+  // Solicitud de cuenta del panel: queda pendiente hasta que un administrador la apruebe y elija el tipo de usuario.
+  if (route === '/api/cuenta/solicitud' && method === 'POST') {
+    if (tooMany(`acct:${ip}`, 5, 60 * 60 * 1000)) throw new HttpError(429, 'Demasiadas solicitudes. Intente de nuevo más tarde.');
+    const { value, error } = parseAccountRequest(await readJson(req, 5_000));
+    if (error) throw new HttpError(400, error);
+    if (db.prepare('SELECT 1 FROM users WHERE lower(username) = ? OR lower(email) = ?').get(value.email, value.email)) throw new HttpError(409, 'Ya existe una cuenta con ese correo. Si no recuerda la contraseña, use «¿Olvidó su contraseña?».');
+    if (db.prepare("SELECT 1 FROM account_requests WHERE kind = 'cuenta' AND email = ? AND status = 'pendiente'").get(value.email)) throw new HttpError(409, 'Ya hay una solicitud pendiente con ese correo. Espere a que un administrador la revise.');
+    db.prepare("INSERT INTO account_requests (kind, name, email, reason, passwordHash) VALUES ('cuenta', ?, ?, ?, ?)").run(value.name, value.email, value.reason, hashPassword(value.password));
+    return json(res, 201, { ok: true });
   }
 
   if (route === '/api/password/restablecer' && method === 'POST') {
@@ -394,6 +411,39 @@ const handleApi = async (req, res, url) => {
       db.prepare('DELETE FROM image_requests WHERE id = ?').run(id);
       return json(res, 200, { ok: true });
     }
+  }
+
+  // Solicitudes de acceso: cuentas nuevas y contraseñas olvidadas (solo el administrador).
+  const acctMatch = route.match(/^\/api\/admin\/solicitudes-cuenta(?:\/(\d+))?$/);
+  if (acctMatch) {
+    if (user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede gestionar las solicitudes de acceso.');
+    const id = acctMatch[1] ? Number(acctMatch[1]) : null;
+    if (!id && method === 'GET') return json(res, 200, db.prepare('SELECT id, kind, name, email, reason, userId, status, createdAt, decidedAt FROM account_requests ORDER BY (status = \'pendiente\') DESC, id DESC LIMIT 300').all().map((r) => ({ ...r })));
+    const r = id && db.prepare('SELECT * FROM account_requests WHERE id = ?').get(id);
+    if (!r) throw new HttpError(404, 'Solicitud no encontrada.');
+    if (method === 'DELETE') { db.prepare('DELETE FROM account_requests WHERE id = ?').run(id); return json(res, 200, { ok: true }); }
+    if (method !== 'POST') throw new HttpError(405, 'Método no permitido.');
+    if (r.status !== 'pendiente') throw new HttpError(400, 'Esta solicitud ya fue atendida.');
+    const b = await readJson(req, 5_000);
+    const close = (status) => db.prepare('UPDATE account_requests SET status = ?, passwordHash = NULL, decidedAt = CURRENT_TIMESTAMP WHERE id = ?').run(status, id);
+    if (b.action === 'rechazar') { close('rechazada'); return json(res, 200, { ok: true }); }
+    if (r.kind === 'cuenta' && b.action === 'aprobar') {
+      if (!['administrador', 'curador', 'pasante', 'auxiliar', 'monitor'].includes(b.role)) throw new HttpError(400, 'Seleccione un tipo de usuario válido.');
+      if (db.prepare('SELECT 1 FROM users WHERE lower(username) = ? OR lower(email) = ?').get(r.email, r.email)) throw new HttpError(409, 'Ya existe un usuario con ese correo.');
+      db.prepare('INSERT INTO users (username, passwordHash, role, displayName, email) VALUES (?, ?, ?, ?, ?)').run(r.email, r.passwordHash, b.role, r.name, r.email);
+      close('aprobada');
+      return json(res, 200, { ok: true });
+    }
+    if (r.kind === 'contraseña' && b.action === 'restablecer') {
+      const problem = passwordProblem(b.password);
+      if (problem) throw new HttpError(400, problem);
+      if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(r.userId)) throw new HttpError(404, 'El usuario ya no existe.');
+      db.prepare('UPDATE users SET passwordHash = ? WHERE id = ?').run(hashPassword(b.password), r.userId);
+      db.prepare('DELETE FROM sessions WHERE userId = ?').run(r.userId);
+      close('atendida');
+      return json(res, 200, { ok: true });
+    }
+    throw new HttpError(400, 'Acción no válida.');
   }
 
   if (route === '/api/admin/users') {

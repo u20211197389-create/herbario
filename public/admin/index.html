@@ -6,9 +6,9 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Administración · Herbario SURCO</title>
   <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg?v=21">
-  <link rel="stylesheet" href="admin.css?v=30">
+  <link rel="stylesheet" href="admin.css?v=31">
   <script src="qrcode.js?v=24" defer></script>
-  <script src="admin.js?v=35" defer></script>
+  <script src="admin.js?v=36" defer></script>
 </head>
 <body>
   <main id="login-view" class="login" hidden>
@@ -20,7 +20,21 @@
       <p id="login-error" class="error" role="alert"></p>
       <button class="btn" type="submit">Entrar</button>
       <button class="linklike" id="forgot-link" type="button">¿Olvidó su contraseña?</button>
+      <button class="linklike" id="signup-link" type="button">¿No tiene cuenta? Solicitar acceso</button>
       <a class="back" href="/">← Volver al sitio</a>
+    </form>
+    <form id="signup-form" class="login-card" hidden>
+      <h1>Solicitar una cuenta</h1>
+      <p>Escriba sus datos. Un administrador del herbario revisará la solicitud y le asignará el tipo de usuario; podrá entrar cuando sea aprobada.</p>
+      <label>Nombre completo<input id="signup-name" maxlength="80" autocomplete="name" required></label>
+      <label>Correo (será su usuario)<input id="signup-email" type="email" maxlength="60" autocomplete="email" required></label>
+      <label>Cargo o motivo<textarea id="signup-reason" maxlength="300" rows="2" required placeholder="Por ejemplo: pasante de Ingeniería de Software"></textarea></label>
+      <label>Contraseña<input id="signup-pass" type="password" autocomplete="new-password" required maxlength="200"></label>
+      <label>Repita la contraseña<input id="signup-pass2" type="password" autocomplete="new-password" required maxlength="200"></label>
+      <p class="hint-small">Mínimo 10 caracteres, con letras y números.</p>
+      <p id="signup-msg" class="error" role="alert"></p>
+      <button class="btn" type="submit">Enviar solicitud</button>
+      <button class="linklike back-login" type="button">← Volver a iniciar sesión</button>
     </form>
     <form id="forgot-form" class="login-card" hidden>
       <h1>Recuperar contraseña</h1>

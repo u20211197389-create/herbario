@@ -229,3 +229,10 @@ tr.clickable:hover td { background:#fbf6f6; }
 .visit-tables td { white-space:nowrap; }
 .visitors-all { max-height:55vh; margin-top:8px; }
 .att-card .table-wrap { box-shadow:none; border:1px solid var(--line); max-height:260px; }
+
+/* Solicitudes de acceso */
+.hint-small { margin:0; font-size:.8rem; color:var(--muted); }
+.tab-badge { display:inline-block; min-width:20px; margin-left:8px; padding:1px 6px; border-radius:999px; background:var(--maroon); color:#fff; font-size:.75rem; text-align:center; }
+.request-actions { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.request-actions input, .request-actions select { width:auto; max-width:170px; padding:4px 8px; }
+.done-list { margin:8px 0 0; padding-left:18px; font-size:.85rem; color:var(--muted); }
