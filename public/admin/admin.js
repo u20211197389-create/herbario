@@ -54,7 +54,7 @@ const SECTIONS = {
     ],
   },
   publications: {
-    title: 'Novedades', singular: 'novedad', key: 'id',
+    title: 'Novedades', singular: 'novedad', nuevo: 'Nueva', este: 'esta', key: 'id',
     hint: 'Aparecen en la página pública «Novedades» (Servicios → Ver novedades).',
     columns: ['name', 'url', 'description'],
     fields: [F('name', 'Nombre', { required: true, wide: true }), F('url', 'Enlace (https://…)', { wide: true }),
@@ -199,7 +199,7 @@ const openForm = (section, record, onSaved) => {
   }
   const error = el('p', { class: 'error', role: 'alert' });
   editorForm.replaceChildren(
-    el('h3', {}, `${editing ? 'Editar' : 'Nuevo'} ${section.singular}`), grid, error,
+    el('h3', {}, `${editing ? 'Editar' : section.nuevo || 'Nuevo'} ${section.singular}`), grid, error,
     el('div', { class: 'row' },
       el('button', { class: 'btn ghost', type: 'button', onclick: () => editor.close() }, 'Cancelar'),
       el('button', { class: 'btn', type: 'submit' }, 'Guardar')),
@@ -232,7 +232,7 @@ const renderEntity = async (entity) => {
       const actions = [];
       if (canEdit) actions.push(el('button', { class: 'btn small ghost', type: 'button', onclick: () => openForm(section, r, () => renderEntity(entity).catch(fail)) }, 'Editar'));
       if (canDelete) actions.push(el('button', { class: 'btn small danger', type: 'button', onclick: async () => {
-        if (!confirm(`¿Eliminar este ${section.singular}? Esta acción no se puede deshacer.`)) return;
+        if (!confirm(`¿Eliminar ${section.este || 'este'} ${section.singular}? Esta acción no se puede deshacer.`)) return;
         try { await api('DELETE', `/api/admin/${entity}/${encodeURIComponent(r[section.key])}`); toast('Eliminado.'); renderEntity(entity).catch(fail); } catch (e) { fail(e); }
       } }, 'Eliminar'));
       return el('tr', {},
@@ -278,7 +278,7 @@ const renderEntity = async (entity) => {
   const names = section.fields.map((f) => f.name);
   const toolbar = [search];
   if (canEdit) {
-    toolbar.push(el('button', { class: 'btn', type: 'button', onclick: () => openForm(section, null, () => renderEntity(entity).catch(fail)) }, `+ Nuevo ${section.singular}`));
+    toolbar.push(el('button', { class: 'btn', type: 'button', onclick: () => openForm(section, null, () => renderEntity(entity).catch(fail)) }, `+ ${section.nuevo || 'Nuevo'} ${section.singular}`));
     toolbar.push(el('button', { class: 'btn ghost', type: 'button', onclick: () => importInput.click() }, 'Importar CSV'));
   }
   toolbar.push(
