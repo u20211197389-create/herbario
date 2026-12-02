@@ -696,16 +696,43 @@ const renderRegistros = async () => {
   };
   const draw = () => {
     const rows = shown();
-    body.replaceChildren(...[...rows].reverse().map((r) => el('tr', {},
+    body.replaceChildren(...[...rows].reverse().map((r) => el('tr', { class: 'clickable', title: 'Ver la asistencia completa', onclick: (ev) => { if (!ev.target.closest('button')) showAttendance(r); } },
       el('td', {}, fmtDate(r.createdAt)), el('td', {}, el('div', { class: 'col-activity' }, actName(r.activityId ?? null))), el('td', {}, `${r.firstName} ${r.lastName}`), el('td', {}, r.documentId || ''), el('td', {}, r.entity || ''),
       el('td', {}, r.email), el('td', {}, r.phone || ''), el('td', { title: ATTENDEE[r.attendeeType] || '' }, r.attendeeType || ''),
       el('td', {}, r.consent === 1 ? 'Sí' : r.consent === 0 ? 'No' : ''), el('td', {}, r.signature ? 'Sí' : ''),
-      el('td', { class: 'actions' }, isAdmin() ? el('button', { class: 'btn small danger', type: 'button', onclick: async () => {
+      el('td', { class: 'actions' }, el('button', { class: 'btn small', type: 'button', onclick: () => showAttendance(r) }, 'Ver'), isAdmin() ? el('button', { class: 'btn small danger', type: 'button', onclick: async () => {
         if (!confirm(`¿Eliminar el registro de ${r.firstName} ${r.lastName}?`)) return;
         try { await api('DELETE', `/api/admin/registros/${r.id}`); toast('Registro eliminado.'); reload(); } catch (e) { fail(e); }
       } }, 'Eliminar') : ''))));
     if (!rows.length) body.replaceChildren(el('tr', {}, el('td', { colSpan: 11, class: 'empty' }, 'Sin registros.')));
     counter.textContent = `${rows.length} de ${all.length}`;
+  };
+  // Ventana con la asistencia completa de una persona.
+  const showAttendance = (r) => {
+    const act = acts.find((a) => a.id === r.activityId) || null;
+    const row = (label, value) => el('div', { class: 'att-row' }, el('dt', {}, label), el('dd', {}, value || '—'));
+    editorForm.onsubmit = (ev) => { ev.preventDefault(); editor.close(); };
+    editorForm.replaceChildren(
+      el('h3', {}, 'Asistencia registrada'),
+      el('p', { class: 'hint' }, `Formato EV-CAL-FO-03 · registrada el ${fmtDate(r.createdAt)}`),
+      el('div', { class: 'att-card' }, el('h4', {}, 'Actividad'), el('dl', {},
+        row('Nombre de la actividad', act ? act.name : 'Registro general (sin actividad)'),
+        act ? row('Expositor', [act.speaker, act.speakerType && `(${act.speakerType})`].filter(Boolean).join(' ')) : null,
+        act ? row('Lugar, fecha y hora', [act.place, act.date, act.time].filter(Boolean).join(' · ')) : null)),
+      el('div', { class: 'att-card' }, el('h4', {}, 'Datos del asistente'), el('dl', {},
+        row('Nombres y apellidos', `${r.firstName} ${r.lastName}`),
+        row('No. documento de identidad', r.documentId),
+        row('Entidad / dependencia / programa académico', r.entity),
+        row('Correo electrónico', r.email),
+        row('Teléfono de contacto', r.phone),
+        row('Tipo de asistente', r.attendeeType ? `${r.attendeeType} · ${ATTENDEE[r.attendeeType] || ''}` : ''),
+        row('¿Autoriza el tratamiento de datos personales y uso de la imagen?', r.consent === 1 ? 'Sí' : r.consent === 0 ? 'No' : ''))),
+      el('div', { class: 'att-card' }, el('h4', {}, 'Firma'),
+        r.signature ? el('img', { class: 'att-sign', src: r.signature, alt: `Firma de ${r.firstName} ${r.lastName}` }) : el('p', { class: 'hint' }, 'El asistente no firmó en línea; puede firmar en el formato impreso.')),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn ghost', type: 'button', onclick: () => openFo03(`actividad=${r.activityId ?? 'general'}`) }, 'Ver en el formato EV-CAL-FO-03'),
+        el('button', { class: 'btn', type: 'submit' }, 'Cerrar')));
+    editor.showModal();
   };
   search.addEventListener('input', draw);
   const today = new Date().toISOString().slice(0, 10);
