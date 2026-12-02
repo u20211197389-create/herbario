@@ -1078,7 +1078,7 @@ const sendForgotCode = async () => {
       return;
     }
     forgotStep(true);
-    msg.textContent = 'Si el correo pertenece a una cuenta del panel, le llegó un código de 6 dígitos. Revise también la carpeta de spam.';
+    msg.textContent = `Le enviamos un código de 6 dígitos a ${$('forgot-email').value.trim()}. Puede tardar un par de minutos; revise también la carpeta de spam.`;
     $('forgot-code').focus();
   } catch (e) { msg.textContent = e.message; }
 };

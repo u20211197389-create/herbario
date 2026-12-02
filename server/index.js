@@ -227,9 +227,12 @@ const handleApi = async (req, res, url) => {
       }
       return json(res, 200, { ok: true, viaAdmin: true });
     }
+    // El panel es interno: se avisa claramente si el correo no tiene cuenta o la cuenta no tiene correo.
+    if (!row) throw new HttpError(404, 'No hay ninguna cuenta del panel con ese correo. Revise que esté bien escrito o cree una cuenta.');
     // Código de 6 dígitos al correo registrado de la cuenta; vence en 15 minutos.
-    const to = row && [row.email, row.username].find((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x || ''));
-    if (to) {
+    const to = [row.email, row.username].find((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x || ''));
+    if (!to) throw new HttpError(400, 'Esa cuenta no tiene un correo registrado. Pídale a un administrador que se lo agregue en Usuarios.');
+    {
       const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
       db.prepare('DELETE FROM password_resets WHERE userId = ? OR expiresAt < ?').run(row.id, Date.now());
       db.prepare('INSERT INTO password_resets (tokenHash, userId, expiresAt) VALUES (?, ?, ?)').run(hashToken(`${row.id}:${code}`), row.id, Date.now() + CODE_MS);
