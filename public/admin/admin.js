@@ -93,7 +93,7 @@ const SECTIONS = {
     columns: ['date', 'name', 'place'],
     fields: [F('name', 'Nombre de la actividad y/o evento', { required: true, wide: true }), F('objective', 'Objetivo de la actividad y/o evento', { type: 'area', wide: true }),
       F('speaker', 'Nombre del expositor'), F('speakerType', 'Expositor', { options: ['Interno', 'Externo'] }),
-      F('place', 'Lugar'), F('date', 'Fecha (AAAA-MM-DD)'), F('time', 'Hora (por ejemplo 9:00 a. m.)'),
+      F('place', 'Lugar'), F('date', 'Fecha', { type: 'date' }), F('time', 'Hora', { type: 'time' }),
       F('closed', 'Cerrar el registro (el QR deja de recibir asistentes)', { type: 'bool', wide: true })],
   },
 };
@@ -182,6 +182,17 @@ const fileField = (field, value) => {
   return el('div', { class: 'wide image-field' }, el('label', {}, field.label, input), file, open);
 };
 
+// Convierte «9:00 a. m.» o «14:30» al formato HH:MM del selector de hora.
+const horaCO = (v) => { const m = String(v || '').match(/^(\d{2}):(\d{2})$/); if (!m) return v || ''; const h = Number(m[1]); return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'a. m.' : 'p. m.'}`; };
+const toTime24 = (v) => {
+  const m = String(v || '').trim().toLowerCase().match(/^(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?$/);
+  if (!m) return '';
+  let h = Number(m[1]); const min = m[2] || '00';
+  if (m[3] && m[3].startsWith('p') && h < 12) h += 12;
+  if (m[3] && m[3].startsWith('a') && h === 12) h = 0;
+  return h < 24 && Number(min) < 60 ? `${String(h).padStart(2, '0')}:${min}` : '';
+};
+
 const openForm = (section, record, onSaved) => {
   const editing = Boolean(record);
   const inputs = {};
@@ -200,6 +211,8 @@ const openForm = (section, record, onSaved) => {
         inp = el('select', { name: f.name }, ...(f.options.includes(v) || !v ? f.options : [v, ...f.options]).map((o) => el('option', { value: o, textContent: o || '—' })));
         inp.value = v || f.options[0];
       } else if (f.type === 'area') inp = el('textarea', { name: f.name, value: v ?? '', maxLength: f.max || 1000 });
+      else if (f.type === 'date') inp = el('input', { name: f.name, type: 'date', value: /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '' });
+      else if (f.type === 'time') inp = el('input', { name: f.name, type: 'time', value: toTime24(v) });
       else inp = el('input', { name: f.name, value: v ?? '', type: f.type === 'int' ? 'number' : 'text', maxLength: 500, required: f.required, readOnly: editing && f.lockOnEdit });
       node = el('label', { class: f.wide ? 'wide' : '' }, f.label, inp); inputs[f.name] = () => inp.value;
     }
@@ -718,7 +731,7 @@ const renderRegistros = async () => {
       el('div', { class: 'att-card' }, el('h4', {}, 'Actividad'), el('dl', {},
         row('Nombre de la actividad', act ? act.name : 'Registro general (sin actividad)'),
         act ? row('Expositor', [act.speaker, act.speakerType && `(${act.speakerType})`].filter(Boolean).join(' ')) : null,
-        act ? row('Lugar, fecha y hora', [act.place, act.date, act.time].filter(Boolean).join(' · ')) : null)),
+        act ? row('Lugar, fecha y hora', [act.place, act.date, horaCO(act.time)].filter(Boolean).join(' · ')) : null)),
       el('div', { class: 'att-card' }, el('h4', {}, 'Datos del asistente'), el('dl', {},
         row('Nombres y apellidos', `${r.firstName} ${r.lastName}`),
         row('No. documento de identidad', r.documentId),

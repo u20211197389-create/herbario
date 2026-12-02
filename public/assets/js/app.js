@@ -1184,6 +1184,7 @@ document.getElementById('thesis-query').addEventListener('input', renderTheses);
 
 // Registro de asistencia: la página /registro/?actividad=<id> es el formato EV-CAL-FO-03 de la Universidad para llenar en línea.
 const regActivity = (() => { const v = new URLSearchParams(window.location.search).get('actividad'); return /^\d{1,9}$/.test(v || '') ? v : ''; })();
+const horaCO = (v) => { const m = String(v || '').match(/^(\d{2}):(\d{2})$/); if (!m) return v || ''; const h = Number(m[1]); return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'a. m.' : 'p. m.'}`; };
 const regUrl = (id) => `${window.location.origin}${BASE}/registro/${id ? `?actividad=${id}` : ''}`;
 
 // Dibuja un código QR en un canvas (librería qrcode.js, también usada en el panel).
@@ -1205,7 +1206,7 @@ const attendanceCard = (act) => {
   canvas.setAttribute('aria-label', `Código QR del registro de asistencia${act ? ` de ${act.name}` : ''}`);
   drawQr(canvas, regUrl(act?.id));
   const info = createElement('div');
-  info.append(createElement('h4', '', act ? act.name : 'Registro de asistencia'), createElement('p', '', act ? [act.place, act.date, act.time].filter(Boolean).join(' · ') : 'Formato EV-CAL-FO-03'));
+  info.append(createElement('h4', '', act ? act.name : 'Registro de asistencia'), createElement('p', '', act ? [act.place, act.date, horaCO(act.time)].filter(Boolean).join(' · ') : 'Formato EV-CAL-FO-03'));
   const go = createElement('a', 'service-btn', 'Llenar el formato');
   go.href = regUrl(act?.id);
   info.append(go);
@@ -1235,7 +1236,7 @@ if (regActivity && !window.SITE_STATIC) {
     .then((r) => (r.ok ? r.json() : Promise.reject()))
     .then((act) => {
       const set = (id, v) => { document.getElementById(id).textContent = v || ''; };
-      set('reg-act-name', act.name); set('reg-act-place', act.place); set('reg-act-date', act.date); set('reg-act-time', act.time);
+      set('reg-act-name', act.name); set('reg-act-place', act.place); set('reg-act-date', act.date); set('reg-act-time', horaCO(act.time));
       set('reg-act-speaker', act.speaker); set('reg-act-obj', act.objective);
       set('reg-act-int', act.speakerType === 'Interno' ? 'X' : ''); set('reg-act-ext', act.speakerType === 'Externo' ? 'X' : '');
       if (act.closed) { document.getElementById('reg-closed').hidden = false; document.getElementById('register-form').hidden = true; }
