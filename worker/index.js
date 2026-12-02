@@ -296,7 +296,7 @@ const handleApi = async (request, env, url, ctx) => {
     await env.DB.prepare('INSERT INTO registrations (firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId, signature) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(value.firstName, value.lastName, value.documentId, value.entity, value.email, value.phone, value.attendeeType, value.consent, value.activityId, value.signature).run();
     await hit(env, `reg:${ip}`, 60 * 60 * 1000);
-    if (mailConfigured(env)) ctx?.waitUntil(sendMail(env, buildRegistrationMail(value, act?.name)).catch((e) => console.error('Error enviando correo:', e.message)));
+    if (mailConfigured(env)) ctx?.waitUntil(sendMail(env, buildRegistrationMail(value, act?.name, origin)).catch((e) => console.error('Error enviando correo:', e.message)));
     return json(201, { ok: true });
   }
 
@@ -338,7 +338,7 @@ const handleApi = async (request, env, url, ctx) => {
         env.DB.prepare('DELETE FROM password_resets WHERE userId = ? OR expiresAt < ?').bind(row.id, Date.now()),
         env.DB.prepare('INSERT INTO password_resets (tokenHash, userId, expiresAt) VALUES (?, ?, ?)').bind(await hashToken(`${row.id}:${code}`), row.id, Date.now() + CODE_MS),
       ]);
-      try { await sendMail(env, buildResetCodeMail(to, code)); } catch (e) {
+      try { await sendMail(env, buildResetCodeMail(to, code, origin)); } catch (e) {
         console.error('Error enviando correo:', e.message);
         throw new HttpError(502, 'No se pudo enviar el correo con el código. Intente de nuevo en unos minutos.');
       }

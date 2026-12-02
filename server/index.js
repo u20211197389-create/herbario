@@ -197,7 +197,7 @@ const handleApi = async (req, res, url) => {
     if (value.activityId && (!act || act.closed)) throw new HttpError(400, 'Esta actividad no existe o ya cerró el registro.');
     db.prepare('INSERT INTO registrations (firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId, signature) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(value.firstName, value.lastName, value.documentId, value.entity, value.email, value.phone, value.attendeeType, value.consent, value.activityId, value.signature);
-    if (mailConfigured()) sendMail(buildRegistrationMail(value, act?.name)).catch((e) => console.error('Error enviando correo:', e.message));
+    if (mailConfigured()) sendMail(buildRegistrationMail(value, act?.name, origin)).catch((e) => console.error('Error enviando correo:', e.message));
     return json(res, 201, { ok: true });
   }
 
@@ -236,7 +236,7 @@ const handleApi = async (req, res, url) => {
       const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
       db.prepare('DELETE FROM password_resets WHERE userId = ? OR expiresAt < ?').run(row.id, Date.now());
       db.prepare('INSERT INTO password_resets (tokenHash, userId, expiresAt) VALUES (?, ?, ?)').run(hashToken(`${row.id}:${code}`), row.id, Date.now() + CODE_MS);
-      try { await sendMail(buildResetCodeMail(to, code)); } catch (e) {
+      try { await sendMail(buildResetCodeMail(to, code, origin)); } catch (e) {
         console.error('Error enviando correo:', e.message);
         throw new HttpError(502, 'No se pudo enviar el correo con el código. Intente de nuevo en unos minutos.');
       }

@@ -19,8 +19,19 @@ const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 const header = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`);
 const noCRLF = (s) => String(s).replace(/[\r\n]+/g, ' ');
 
+// Cuerpo MIME: solo texto, o texto + HTML (multipart/alternative) para que cada lector elija.
+const mimeParts = (text, html, b64) => {
+  const enc64 = (s) => b64(s).replace(/(.{76})/g, '$1\r\n');
+  if (!html) return ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', enc64(text)];
+  const boundary = `herbario-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return [`Content-Type: multipart/alternative; boundary="${boundary}"`, '',
+    `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', enc64(text),
+    `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', enc64(html),
+    `--${boundary}--`, ''];
+};
+
 // Cliente SMTP mínimo: TLS directo (puerto 465) o STARTTLS (587).
-export const sendMail = ({ to, subject, text }) => new Promise((resolve, reject) => {
+export const sendMail = ({ to, subject, text, html }) => new Promise((resolve, reject) => {
   if (!mailConfigured()) return reject(new Error('El envío de correo no está configurado.'));
   const host = process.env.SMTP_HOST;
   const port = Number(process.env.SMTP_PORT || 587);
@@ -89,10 +100,7 @@ export const sendMail = ({ to, subject, text }) => new Promise((resolve, reject)
       `Subject: ${header(noCRLF(subject))}`,
       `Date: ${new Date().toUTCString()}`,
       'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset=UTF-8',
-      'Content-Transfer-Encoding: base64',
-      '',
-      b64(text).replace(/(.{76})/g, '$1\r\n'),
+      ...mimeParts(text, html, b64),
     ].join('\r\n');
     await cmd(`${body}\r\n.`, ['250']);
     socket.write('QUIT\r\n');
