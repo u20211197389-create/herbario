@@ -1182,10 +1182,12 @@ const renderTheses = () => {
 };
 document.getElementById('thesis-query').addEventListener('input', renderTheses);
 
-// Registro de asistencia (formato EV-CAL-FO-03), abierto con el código QR de cada actividad: /registro/?actividad=<id>.
+// Registro de asistencia: la página /registro/?actividad=<id> es el formato EV-CAL-FO-03 de la Universidad para llenar en línea.
 const regActivity = (() => { const v = new URLSearchParams(window.location.search).get('actividad'); return /^\d{1,9}$/.test(v || '') ? v : ''; })();
+const regUrl = (id) => `${window.location.origin}${BASE}/registro/${id ? `?actividad=${id}` : ''}`;
+
 // Dibuja un código QR en un canvas (librería qrcode.js, también usada en el panel).
-const drawQr = (canvas, text, scale = 6) => {
+const drawQr = (canvas, text, scale = 5) => {
   if (typeof qrcode === 'undefined') return;
   const qr = qrcode(0, 'M');
   qr.addData(text);
@@ -1197,69 +1199,86 @@ const drawQr = (canvas, text, scale = 6) => {
   ctx.fillStyle = '#000';
   for (let r = 0; r < n; r += 1) for (let c = 0; c < n; c += 1) if (qr.isDark(r, c)) ctx.fillRect((c + 4) * scale, (r + 4) * scale, scale, scale);
 };
-const regUrl = (id) => `${window.location.origin}${BASE}/registro/?actividad=${id}`;
+const attendanceCard = (act) => {
+  const card = createElement('article', 'attendance-card');
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-label', `Código QR del registro de asistencia${act ? ` de ${act.name}` : ''}`);
+  drawQr(canvas, regUrl(act?.id));
+  const info = createElement('div');
+  info.append(createElement('h4', '', act ? act.name : 'Registro de asistencia'), createElement('p', '', act ? [act.place, act.date, act.time].filter(Boolean).join(' · ') : 'Formato EV-CAL-FO-03'));
+  const go = createElement('a', 'service-btn', 'Llenar el formato');
+  go.href = regUrl(act?.id);
+  info.append(go);
+  card.append(canvas, info);
+  return card;
+};
 
-// Sin actividad: lista de actividades abiertas, cada una con su código QR.
-if (!regActivity && !window.SITE_STATIC) {
-  fetch('/api/actividades')
-    .then((r) => (r.ok ? r.json() : []))
-    .then((acts) => {
-      if (!acts.length) return;
-      const box = document.getElementById('reg-list');
-      box.replaceChildren(createElement('h3', '', 'Actividades con el registro abierto'), ...acts.map((a) => {
-        const card = createElement('article', 'register-card');
-        const canvas = document.createElement('canvas');
-        canvas.setAttribute('aria-label', `Código QR de ${a.name}`);
-        drawQr(canvas, regUrl(a.id), 4);
-        const info = createElement('div');
-        info.append(createElement('p', 'register-activity-name', a.name), createElement('p', '', [a.place, a.date, a.time].filter(Boolean).join(' · ')));
-        const go = createElement('a', 'service-btn', 'Registrarme en esta actividad');
-        go.href = regUrl(a.id);
-        info.append(go);
-        card.append(canvas, info);
-        return card;
-      }));
-      box.hidden = false;
-      document.getElementById('reg-intro').textContent = 'Escanee el código QR de su actividad o pulse «Registrarme». Si su actividad no aparece, puede registrarse con el formulario de abajo.';
+// Servicios: un código QR por cada actividad con el registro abierto (o uno general).
+(() => {
+  const block = document.getElementById('attendance-block');
+  if (window.SITE_STATIC) { block.hidden = true; return; }
+  fetch('/api/actividades').then((r) => (r.ok ? r.json() : [])).catch(() => []).then((acts) => {
+    document.getElementById('attendance-qrs').replaceChildren(...(acts.length ? acts.map(attendanceCard) : [attendanceCard(null)]));
+    // Página de registro sin actividad: si hay actividades abiertas, se ofrece elegir una.
+    if (!regActivity && acts.length) {
+      const list = document.getElementById('reg-list');
+      list.replaceChildren(createElement('p', '', 'Elija la actividad en la que participa:'), createElement('div', 'attendance-qrs'));
+      list.lastChild.append(...acts.map(attendanceCard));
+      list.hidden = false;
+    }
+  });
+})();
+
+// Encabezado del formato con los datos de la actividad.
+if (regActivity && !window.SITE_STATIC) {
+  fetch(`/api/actividad/${regActivity}`)
+    .then((r) => (r.ok ? r.json() : Promise.reject()))
+    .then((act) => {
+      const set = (id, v) => { document.getElementById(id).textContent = v || ''; };
+      set('reg-act-name', act.name); set('reg-act-place', act.place); set('reg-act-date', act.date); set('reg-act-time', act.time);
+      set('reg-act-speaker', act.speaker); set('reg-act-obj', act.objective);
+      set('reg-act-int', act.speakerType === 'Interno' ? 'X' : ''); set('reg-act-ext', act.speakerType === 'Externo' ? 'X' : '');
+      if (act.closed) { document.getElementById('reg-closed').hidden = false; document.getElementById('register-form').hidden = true; }
     })
     .catch(() => {});
 }
 
-// Con actividad: el código QR al lado del formulario, para proyectarlo en la pantalla del evento.
-if (regActivity && !window.SITE_STATIC) {
-  drawQr(document.getElementById('reg-qr-canvas'), regUrl(regActivity));
-  document.getElementById('reg-qr').hidden = false;
-  fetch(`/api/actividad/${regActivity}`)
-    .then((r) => (r.ok ? r.json() : Promise.reject()))
-    .then((act) => {
-      document.getElementById('reg-activity-name').textContent = act.name;
-      document.getElementById('reg-activity-meta').textContent = [act.place, act.date, act.time].filter(Boolean).join(' · ');
-      document.getElementById('reg-activity').hidden = false;
-      if (act.closed) {
-        document.getElementById('reg-intro').textContent = 'El registro de esta actividad ya está cerrado.';
-        document.getElementById('register-form').hidden = true;
-      }
-    })
-    .catch(() => { document.getElementById('reg-intro').textContent = 'No se encontró la actividad de este código QR. Puede registrarse de todas formas.'; });
-}
+// Firma con el dedo o el ratón (opcional).
+const signCanvas = document.getElementById('reg-sign');
+let signed = false;
+(() => {
+  const ctx = signCanvas.getContext('2d');
+  const fit = () => { const r = signCanvas.getBoundingClientRect(); if (r.width) { signCanvas.width = Math.round(r.width * 2); signCanvas.height = Math.round(r.height * 2); } ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = '#0b2a6b'; signed = false; };
+  let drawing = false;
+  const pos = (e) => { const r = signCanvas.getBoundingClientRect(); return [(e.clientX - r.left) * (signCanvas.width / r.width), (e.clientY - r.top) * (signCanvas.height / r.height)]; };
+  signCanvas.addEventListener('pointerdown', (e) => { if (!signCanvas.width || signCanvas.width < 50) fit(); drawing = true; signCanvas.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); });
+  signCanvas.addEventListener('pointermove', (e) => { if (!drawing) return; ctx.lineTo(...pos(e)); ctx.stroke(); signed = true; });
+  signCanvas.addEventListener('pointerup', () => { drawing = false; });
+  document.getElementById('reg-sign-clear').addEventListener('click', fit);
+  window.addEventListener('resize', () => { if (!signed) fit(); });
+  new MutationObserver(() => { if (!document.getElementById('registro').hidden) fit(); }).observe(document.getElementById('registro'), { attributes: true, attributeFilter: ['hidden'] });
+  fit();
+})();
+
 document.getElementById('register-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const msg = document.getElementById('reg-msg');
   const say = (text, ok) => { msg.textContent = text; msg.classList.toggle('ok', Boolean(ok)); msg.hidden = !text; };
   const val = (id) => document.getElementById(id).value.trim();
+  const radio = (name) => (document.querySelector(`#register-form input[name="${name}"]:checked`) || {}).value || '';
   const body = {
     firstName: val('reg-first'), lastName: val('reg-last'), documentId: val('reg-doc').replace(/\s/g, ''), entity: val('reg-entity'),
-    email: val('reg-email'), phone: val('reg-phone'), attendeeType: val('reg-type'),
-    consent: (document.querySelector('#register-form input[name="consent"]:checked') || {}).value || '',
-    activityId: regActivity || null,
+    email: val('reg-email'), phone: val('reg-phone'), attendeeType: radio('attendeeType'), consent: radio('consent'),
+    activityId: regActivity || null, signature: signed ? signCanvas.toDataURL('image/png') : '',
   };
   if (body.firstName.length < 2) return say('Escriba sus nombres.');
   if (body.lastName.length < 2) return say('Escriba sus apellidos.');
   if (!/^[A-Za-z0-9.-]{4,20}$/.test(body.documentId)) return say('Escriba su número de documento de identidad.');
   if (body.entity.length < 2) return say('Escriba su entidad, dependencia o programa académico.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return say('Escriba un correo electrónico válido.');
-  if (!body.attendeeType) return say('Elija el tipo de asistente.');
-  if (!body.consent) return say('Indique si autoriza el tratamiento de datos personales y el uso de la imagen.');
+  if (!body.consent) return say('Marque SI o NO en «¿Autoriza el tratamiento de datos personales y uso de la imagen?».');
+  if (!body.attendeeType) return say('Marque su tipo de asistente.');
+  if (body.signature.length > 120000) return say('La firma es demasiado grande. Bórrela y firme de nuevo.');
   if (window.SITE_STATIC) {
     const text = Object.entries({ Nombres: body.firstName, Apellidos: body.lastName, Documento: body.documentId, Entidad: body.entity, Correo: body.email, Teléfono: body.phone, 'Tipo de asistente': body.attendeeType, 'Autoriza datos': body.consent }).map(([k, v]) => `${k}: ${v}`).join('\n');
     window.location.href = `mailto:herbario@usco.edu.co?subject=${encodeURIComponent('Registro de asistencia')}&body=${encodeURIComponent(text)}`;
@@ -1271,12 +1290,10 @@ document.getElementById('register-form').addEventListener('submit', async (event
     const response = await fetch('/api/registro', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'herbario' }, body: JSON.stringify(body) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'No se pudo guardar el registro.');
-    const done = createElement('p', 'register-done', `¡Asistencia registrada! Gracias, ${body.firstName}.`);
-    const again = createElement('button', 'link-btn', 'Registrar a otra persona');
-    again.type = 'button';
-    again.addEventListener('click', () => { done.remove(); again.remove(); event.target.reset(); event.target.hidden = false; say(''); });
-    event.target.hidden = true;
-    event.target.after(done, again);
+    event.target.reset();
+    document.getElementById('reg-sign-clear').click();
+    say(`¡Asistencia guardada! Gracias, ${body.firstName}. El formato quedó listo para la siguiente persona.`, true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (error) {
     say(error.message);
   } finally {

@@ -699,12 +699,12 @@ const renderRegistros = async () => {
     body.replaceChildren(...[...rows].reverse().map((r) => el('tr', {},
       el('td', {}, fmtDate(r.createdAt)), el('td', {}, el('div', { class: 'col-activity' }, actName(r.activityId ?? null))), el('td', {}, `${r.firstName} ${r.lastName}`), el('td', {}, r.documentId || ''), el('td', {}, r.entity || ''),
       el('td', {}, r.email), el('td', {}, r.phone || ''), el('td', { title: ATTENDEE[r.attendeeType] || '' }, r.attendeeType || ''),
-      el('td', {}, r.consent === 1 ? 'Sí' : r.consent === 0 ? 'No' : ''),
+      el('td', {}, r.consent === 1 ? 'Sí' : r.consent === 0 ? 'No' : ''), el('td', {}, r.signature ? 'Sí' : ''),
       el('td', { class: 'actions' }, isAdmin() ? el('button', { class: 'btn small danger', type: 'button', onclick: async () => {
         if (!confirm(`¿Eliminar el registro de ${r.firstName} ${r.lastName}?`)) return;
         try { await api('DELETE', `/api/admin/registros/${r.id}`); toast('Registro eliminado.'); reload(); } catch (e) { fail(e); }
       } }, 'Eliminar') : ''))));
-    if (!rows.length) body.replaceChildren(el('tr', {}, el('td', { colSpan: 10, class: 'empty' }, 'Sin registros.')));
+    if (!rows.length) body.replaceChildren(el('tr', {}, el('td', { colSpan: 11, class: 'empty' }, 'Sin registros.')));
     counter.textContent = `${rows.length} de ${all.length}`;
   };
   search.addEventListener('input', draw);
@@ -723,7 +723,7 @@ const renderRegistros = async () => {
     el('div', { class: 'toolbar' }, filter, search,
       el('button', { class: 'btn', type: 'button', onclick: () => openFo03(`actividad=${regActivity}`) }, 'Ver formato EV-CAL-FO-03'),
       el('button', { class: 'btn ghost', type: 'button', onclick: csv }, 'Exportar CSV'), counter),
-    el('div', { class: 'table-wrap' }, el('table', { class: 'wide-table' }, el('thead', {}, el('tr', {}, ...['Fecha', 'Actividad', 'Nombres y apellidos', 'Documento', 'Entidad / programa', 'Correo', 'Teléfono', 'Tipo', 'Autoriza', ''].map((h) => el('th', {}, h)))), body)));
+    el('div', { class: 'table-wrap' }, el('table', { class: 'wide-table' }, el('thead', {}, el('tr', {}, ...['Fecha', 'Actividad', 'Nombres y apellidos', 'Documento', 'Entidad / programa', 'Correo', 'Teléfono', 'Tipo', 'Autoriza', 'Firma', ''].map((h) => el('th', {}, h)))), body)));
   showQr(acts.find((a) => String(a.id) === regActivity) || acts.find((a) => !a.closed) || null);
   draw();
 };

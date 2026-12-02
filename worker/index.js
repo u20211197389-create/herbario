@@ -267,13 +267,13 @@ const handleApi = async (request, env, url, ctx) => {
 
   // Registro de estudiantes desde el código QR (Formato 02).
   if (route === '/api/registro' && method === 'POST') {
-    if (await blockedMinutes(env, `reg:${ip}`, 10)) throw new HttpError(429, 'Demasiados registros desde este equipo. Intente más tarde.');
-    const { value, error } = parseRegistration(await readJson(request, 5_000));
+    if (await blockedMinutes(env, `reg:${ip}`, 200)) throw new HttpError(429, 'Demasiados registros desde este equipo. Intente más tarde.');
+    const { value, error } = parseRegistration(await readJson(request, 150_000));
     if (error) throw new HttpError(400, error);
     const act = value.activityId ? await env.DB.prepare('SELECT name, closed FROM activities WHERE id = ?').bind(value.activityId).first() : null;
     if (value.activityId && (!act || act.closed)) throw new HttpError(400, 'Esta actividad no existe o ya cerró el registro.');
-    await env.DB.prepare('INSERT INTO registrations (firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(value.firstName, value.lastName, value.documentId, value.entity, value.email, value.phone, value.attendeeType, value.consent, value.activityId).run();
+    await env.DB.prepare('INSERT INTO registrations (firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId, signature) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(value.firstName, value.lastName, value.documentId, value.entity, value.email, value.phone, value.attendeeType, value.consent, value.activityId, value.signature).run();
     await hit(env, `reg:${ip}`, 60 * 60 * 1000);
     if (mailConfigured(env)) ctx?.waitUntil(sendMail(env, buildRegistrationMail(value, act?.name)).catch((e) => console.error('Error enviando correo:', e.message)));
     return json(201, { ok: true });
@@ -287,7 +287,7 @@ const handleApi = async (request, env, url, ctx) => {
   // Datos públicos de una actividad, para el encabezado del formulario de registro.
   const actMatch = route.match(/^\/api\/actividad\/(\d{1,9})$/);
   if (actMatch && method === 'GET') {
-    const act = await env.DB.prepare('SELECT id, name, place, date, time, closed FROM activities WHERE id = ?').bind(Number(actMatch[1])).first();
+    const act = await env.DB.prepare('SELECT id, name, objective, speaker, speakerType, place, date, time, closed FROM activities WHERE id = ?').bind(Number(actMatch[1])).first();
     if (!act) throw new HttpError(404, 'La actividad no existe.');
     return json(200, { ...act, closed: Boolean(act.closed) });
   }
@@ -411,7 +411,7 @@ const handleApi = async (request, env, url, ctx) => {
   const regMatch = route.match(/^\/api\/admin\/registros(?:\/(\d+))?$/);
   if (regMatch) {
     if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar los registros.');
-    if (!regMatch[1] && method === 'GET') return json(200, (await env.DB.prepare('SELECT id, firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId, createdAt FROM registrations ORDER BY id').all()).results);
+    if (!regMatch[1] && method === 'GET') return json(200, (await env.DB.prepare('SELECT id, firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId, signature, createdAt FROM registrations ORDER BY id').all()).results);
     if (regMatch[1] && method === 'DELETE') {
       if (user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede eliminar registros.');
       await env.DB.prepare('DELETE FROM registrations WHERE id = ?').bind(Number(regMatch[1])).run();

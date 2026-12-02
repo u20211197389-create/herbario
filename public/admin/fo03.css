@@ -24,6 +24,8 @@ td, th { border: 1px solid #000; padding: 2px 4px; font-size: 9px; vertical-alig
 .lista th.mini { font-size: 7px; padding: 1px 0; }
 .lista td { height: 22px; font-size: 8.5px; overflow: hidden; word-break: break-word; }
 .lista td.c { text-align: center; font-weight: 700; }
+.lista td.firma { padding: 0 2px; text-align: center; }
+.lista td.firma img { max-width: 100%; max-height: 20px; }
 .pie { margin-top: 2px; font-size: 7.5px; }
 .vigilado { text-align: center; font-size: 8px; margin-top: 6px; }
 .aviso { text-align: center; font-size: 7.5px; margin-top: 4px; }

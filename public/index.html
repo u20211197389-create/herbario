@@ -283,7 +283,6 @@
         <article class="service-card"><h3>Consulta de la colección</h3><p>Los ejemplares de la colección pueden consultarse siguiendo <a href="#consulta-coleccion">las normas</a> establecidas por el herbario.</p><a class="service-btn" href="#consulta-coleccion">Ver las normas</a></article>
         <article class="service-card"><h3>Identificación de especies</h3><p>El herbario ofrece el servicio de identificación de especies botánicas.</p></article>
         <article class="service-card"><h3>Novedades</h3><p>En el marco de sus actividades académicas, el herbario comparte novedades y publicaciones de interés para la comunidad científica y estudiantil.</p><a class="service-btn" href="#publicaciones">Ver novedades</a></article>
-        <article class="service-card"><h3>Registro de asistencia</h3><p>Si participa en una actividad del herbario, registre su asistencia escaneando el código QR o desde aquí.</p><a class="service-btn" href="#registro">Registrar asistencia</a></article>
         <article class="service-card"><h3>Repositorio de tesis</h3><p>Trabajos de grado y tesis realizados con el apoyo del herbario o con material de su colección.</p><a class="service-btn" href="#tesis">Ver las tesis</a></article>
       </div>
       <div id="tariff-block" hidden>
@@ -300,6 +299,11 @@
           </tbody>
         </table>
       </div>
+      </div>
+      <div class="attendance-block" id="attendance-block">
+        <h3 class="tariff-title">Registro de asistencia</h3>
+        <p>Si participa en una actividad del herbario, escanee el código QR con la cámara de su celular o pulse el botón, diligencie el formato de asistencia de la Universidad (EV-CAL-FO-03) y pulse «Guardar».</p>
+        <div class="attendance-qrs" id="attendance-qrs"></div>
       </div>
     </section>
     <section class="panel view library" data-view="biblioteca" id="biblioteca" aria-labelledby="library-title">
@@ -485,51 +489,53 @@
     </section>
 
     <section class="panel view register" data-view="registro" id="registro" aria-labelledby="register-title">
-      <p class="register-code">Universidad Surcolombiana · Gestión de la Calidad · EV-CAL-FO-03</p>
-      <h2 class="page-title" id="register-title">Registro de asistencia</h2>
-      <div class="register-activity" id="reg-activity" hidden>
-        <p class="register-activity-name" id="reg-activity-name"></p>
-        <p id="reg-activity-meta"></p>
-      </div>
+      <nav class="libd-nav" aria-label="Navegación"><a class="link-btn" href="#servicios">← Volver a Servicios</a></nav>
+      <h2 class="sr-only" id="register-title">Registro y control de asistencia de actividad y/o evento</h2>
       <div class="register-list" id="reg-list" hidden></div>
-      <aside class="register-qr" id="reg-qr" hidden>
-        <canvas id="reg-qr-canvas" width="10" height="10" aria-label="Código QR de esta actividad"></canvas>
-        <p>Escanee este código con la cámara del celular para registrar su asistencia.</p>
-      </aside>
-      <p id="reg-intro">Bienvenido al Herbario SURCO. Escriba sus datos para registrar su asistencia.</p>
-      <form class="register-form" id="register-form" novalidate>
-        <div class="register-grid">
-          <label><span>Nombres <span class="req">*</span></span><input id="reg-first" maxlength="80" autocomplete="given-name" required></label>
-          <label><span>Apellidos <span class="req">*</span></span><input id="reg-last" maxlength="80" autocomplete="family-name" required></label>
-          <label><span>No. documento de identidad <span class="req">*</span></span><input id="reg-doc" maxlength="20" inputmode="numeric" autocomplete="off" required></label>
-          <label><span>Entidad / dependencia / programa académico <span class="req">*</span></span><input id="reg-entity" maxlength="150" required></label>
-          <label><span>Correo electrónico <span class="req">*</span></span><input id="reg-email" type="email" maxlength="150" autocomplete="email" required></label>
-          <label><span>Teléfono de contacto</span><input id="reg-phone" type="tel" maxlength="20" autocomplete="tel"></label>
-          <label class="wide"><span>Tipo de asistente <span class="req">*</span></span>
-            <select id="reg-type" required>
-            <option value="">Elija una opción…</option>
-            <option value="DP">Docente de planta (DP)</option>
-            <option value="DO">Docente ocasional (DO)</option>
-            <option value="DC">Docente de cátedra (DC)</option>
-            <option value="DI">Docente visitante (DI)</option>
-            <option value="AD">Administrativo (AD)</option>
-            <option value="TO">Trabajador oficial (TO)</option>
-            <option value="ES">Estudiante (ES)</option>
-            <option value="MR">Médico residente (MR)</option>
-            <option value="CO">Contratista (CO)</option>
-            <option value="GR">Graduado (GR)</option>
-            <option value="EX">Externo (EX)</option>
-            </select>
-          </label>
+      <p class="fo-closed" id="reg-closed" hidden>El registro de esta actividad ya está cerrado.</p>
+      <form class="fo-sheet" id="register-form" novalidate>
+        <table class="fo-cab">
+          <colgroup><col class="w11"><col class="w13"><col class="w10"><col class="w20"><col class="w9"><col class="w9"><col class="w9"><col class="w9"><col class="w10"></colgroup>
+          <tr><td class="fo-logo" rowspan="3"><img src="/assets/img/fo03/escudo.png" alt="Universidad Surcolombiana"></td><td class="fo-rojo" colspan="6">UNIVERSIDAD SURCOLOMBIANA</td><td class="fo-logo" rowspan="3" colspan="2"><img src="/assets/img/fo03/certificaciones.png" alt="Certificaciones ICONTEC e IQNet"></td></tr>
+          <tr><td class="fo-rojo" colspan="6">GESTIÓN DE LA CALIDAD</td></tr>
+          <tr><td class="fo-titulo" colspan="6">REGISTRO Y CONTROL ASISTENCIA DE ACTIVIDAD Y/O EVENTO</td></tr>
+          <tr><td class="fo-rojo">CÓDIGO</td><td class="fo-c">EV-CAL-FO-03</td><td class="fo-rojo">VERSIÓN</td><td class="fo-c">7</td><td class="fo-rojo">VIGENCIA</td><td class="fo-c">2025</td><td class="fo-rojo">Página</td><td class="fo-c" colspan="2">1 De 1</td></tr>
+        </table>
+        <table class="fo-bloque">
+          <colgroup><col class="p11"><col class="p42"><col class="p10"><col class="p25"><col class="p8"><col class="p4"></colgroup>
+          <tr><td class="fo-rojo fo-et" rowspan="2">NOMBRE DE LA ACTIVIDAD Y/O EVENTO</td><td class="fo-val" rowspan="2" id="reg-act-name">Registro general de visitantes</td><td class="fo-rojo fo-et" rowspan="2">NOMBRE DEL EXPOSITOR</td><td class="fo-val" rowspan="2" id="reg-act-speaker"></td><td class="fo-rojo">INTERNO</td><td class="fo-c fo-x" id="reg-act-int"></td></tr>
+          <tr><td class="fo-rojo">EXTERNO</td><td class="fo-c fo-x" id="reg-act-ext"></td></tr>
+        </table>
+        <table class="fo-bloque"><colgroup><col class="p11"><col class="p89"></colgroup><tr><td class="fo-rojo fo-et">OBJETIVO DE LA ACTIVIDAD Y/O EVENTO</td><td class="fo-val" id="reg-act-obj"></td></tr></table>
+        <table class="fo-bloque"><colgroup><col class="p11"><col class="p42"><col class="p7"><col class="p18"><col class="p7"><col class="p15"></colgroup><tr><td class="fo-rojo fo-et">LUGAR</td><td class="fo-val" id="reg-act-place"></td><td class="fo-rojo">FECHA</td><td class="fo-val" id="reg-act-date"></td><td class="fo-rojo">HORA</td><td class="fo-val" id="reg-act-time"></td></tr></table>
+        <p class="fo-legal">“En mi calidad de titular de los datos personales y de mi imagen, autorizo de manera libre, previa, expresa e informada a la Universidad Surcolombiana para el tratamiento de mis datos personales y el uso de mi imagen (fotografías, grabaciones de audio o video) con la finalidad de ser utilizados en el desarrollo de actividades académicas, administrativas, institucionales, promocionales o de divulgación propias de la Universidad. Igualmente, autorizo que mis datos puedan ser utilizados para el contacto y la invitación a otros eventos o servicios ofrecidos por la Universidad. La Universidad Surcolombiana protegerá los datos aquí diligenciados de conformidad con lo previsto en la Ley 1581 de 2012, el Decreto 1377 de 2013, y su Política de Privacidad de Datos Personales, disponible en www.usco.edu.co”.</p>
+        <table class="fo-lista">
+          <thead>
+            <tr><th rowspan="2">N°</th><th rowspan="2">NOMBRES Y APELLIDOS</th><th rowspan="2">No. DOCUMENTO DE IDENTIDAD</th><th rowspan="2">ENTIDAD/DEPENDENCIA/ PROGRAMA ACADÉMICO</th><th rowspan="2">CORREO ELECTRÓNICO</th><th colspan="2" class="mini">¿AUTORIZA EL TRATAMIENTO DE DATOS PERSONALES Y USO DE LA IMAGEN?</th><th rowspan="2">TELÉFONO DE CONTACTO</th><th colspan="11">* TIPO DE ASISTENTE</th><th rowspan="2">FIRMA</th></tr>
+            <tr><th>SI</th><th>NO</th><th class="mini">DP</th><th class="mini">DO</th><th class="mini">DC</th><th class="mini">DI</th><th class="mini">AD</th><th class="mini">TO</th><th class="mini">ES</th><th class="mini">MR</th><th class="mini">CO</th><th class="mini">GR</th><th class="mini">EX</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="fo-n" data-label="N°">1</td>
+              <td data-label="Nombres y apellidos *"><input id="reg-first" maxlength="80" autocomplete="given-name" placeholder="Nombres" required><input id="reg-last" maxlength="80" autocomplete="family-name" placeholder="Apellidos" required></td>
+              <td data-label="No. documento de identidad *"><input id="reg-doc" maxlength="20" inputmode="numeric" autocomplete="off" required></td>
+              <td data-label="Entidad / dependencia / programa académico *"><input id="reg-entity" maxlength="150" required></td>
+              <td data-label="Correo electrónico *"><input id="reg-email" type="email" maxlength="150" autocomplete="email" required></td>
+              <td class="fo-group" data-label="¿Autoriza el tratamiento de datos personales y uso de la imagen? *"></td>
+              <td class="fo-radio" data-label="SI"><input type="radio" name="consent" value="si" aria-label="Sí autorizo"></td>
+              <td class="fo-radio" data-label="NO"><input type="radio" name="consent" value="no" aria-label="No autorizo"></td>
+              <td data-label="Teléfono de contacto"><input id="reg-phone" type="tel" maxlength="20" autocomplete="tel"></td>
+              <td class="fo-group" data-label="Tipo de asistente *"></td>
+              <td class="fo-radio" data-label="DP"><input type="radio" name="attendeeType" value="DP" aria-label="Docente de planta" title="Docente de planta"></td><td class="fo-radio" data-label="DO"><input type="radio" name="attendeeType" value="DO" aria-label="Docente ocasional" title="Docente ocasional"></td><td class="fo-radio" data-label="DC"><input type="radio" name="attendeeType" value="DC" aria-label="Docente de cátedra" title="Docente de cátedra"></td><td class="fo-radio" data-label="DI"><input type="radio" name="attendeeType" value="DI" aria-label="Docente visitante" title="Docente visitante"></td><td class="fo-radio" data-label="AD"><input type="radio" name="attendeeType" value="AD" aria-label="Administrativo" title="Administrativo"></td><td class="fo-radio" data-label="TO"><input type="radio" name="attendeeType" value="TO" aria-label="Trabajador oficial" title="Trabajador oficial"></td><td class="fo-radio" data-label="ES"><input type="radio" name="attendeeType" value="ES" aria-label="Estudiante" title="Estudiante"></td><td class="fo-radio" data-label="MR"><input type="radio" name="attendeeType" value="MR" aria-label="Médico residente" title="Médico residente"></td><td class="fo-radio" data-label="CO"><input type="radio" name="attendeeType" value="CO" aria-label="Contratista" title="Contratista"></td><td class="fo-radio" data-label="GR"><input type="radio" name="attendeeType" value="GR" aria-label="Graduado" title="Graduado"></td><td class="fo-radio" data-label="EX"><input type="radio" name="attendeeType" value="EX" aria-label="Externo" title="Externo"></td>
+              <td class="fo-firma" data-label="Firma (opcional)"><canvas id="reg-sign" width="300" height="110" aria-label="Firme aquí con el dedo o el ratón"></canvas><button type="button" class="link-btn" id="reg-sign-clear">Borrar firma</button></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="fo-pie">* Tipo de asistente: DP: Docente Planta, DO: Docente Ocasional, DC: Docente Cátedra, DI: Docente Visitante, AD: Administrativo, TO: Trabajador Oficial, ES: Estudiante, MR: Médico Residente, CO: Contratista, EX: Externo, GR: Graduados</p>
+        <div class="fo-actions">
+          <p class="request-msg" id="reg-msg" role="alert" hidden></p>
+          <button class="btn-send" id="reg-send" type="submit">Guardar</button>
         </div>
-        <fieldset class="register-consent">
-          <legend>¿Autoriza el tratamiento de datos personales y el uso de la imagen? <span class="req">*</span></legend>
-          <p class="consent-text">“En mi calidad de titular de los datos personales y de mi imagen, autorizo de manera libre, previa, expresa e informada a la Universidad Surcolombiana para el tratamiento de mis datos personales y el uso de mi imagen (fotografías, grabaciones de audio o video) con la finalidad de ser utilizados en el desarrollo de actividades académicas, administrativas, institucionales, promocionales o de divulgación propias de la Universidad. Igualmente, autorizo que mis datos puedan ser utilizados para el contacto y la invitación a otros eventos o servicios ofrecidos por la Universidad. La Universidad Surcolombiana protegerá los datos aquí diligenciados de conformidad con lo previsto en la Ley 1581 de 2012, el Decreto 1377 de 2013, y su Política de Privacidad de Datos Personales, disponible en www.usco.edu.co”.</p>
-          <label class="consent-option"><input type="radio" name="consent" value="si"> Sí autorizo</label>
-          <label class="consent-option"><input type="radio" name="consent" value="no"> No autorizo</label>
-        </fieldset>
-        <p class="request-msg" id="reg-msg" role="alert" hidden></p>
-        <button class="btn-send" id="reg-send" type="submit">Registrar asistencia</button>
       </form>
     </section>
 

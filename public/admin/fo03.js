@@ -22,8 +22,8 @@ const getJson = async (ruta) => {
 const hoja = (act, filas, pagina, total) => {
   const td = (texto, props = {}) => el('td', props, texto ?? '');
   const cab = el('table', { class: 'cab' }, cols(11, 13, 10, 20, 9, 9, 9, 9, 10),
-    el('tr', {}, el('td', { class: 'logo', rowspan: '3' }, el('img', { src: 'fo03/escudo.png', alt: 'Universidad Surcolombiana' })),
-      td('UNIVERSIDAD SURCOLOMBIANA', { class: 'rojo titulo', colspan: '6' }), el('td', { class: 'logo', rowspan: '3', colspan: '2' }, el('img', { src: 'fo03/certificaciones.png', alt: 'Certificaciones ICONTEC e IQNet' }))),
+    el('tr', {}, el('td', { class: 'logo', rowspan: '3' }, el('img', { src: '/assets/img/fo03/escudo.png', alt: 'Universidad Surcolombiana' })),
+      td('UNIVERSIDAD SURCOLOMBIANA', { class: 'rojo titulo', colspan: '6' }), el('td', { class: 'logo', rowspan: '3', colspan: '2' }, el('img', { src: '/assets/img/fo03/certificaciones.png', alt: 'Certificaciones ICONTEC e IQNet' }))),
     el('tr', {}, td('GESTIÓN DE LA CALIDAD', { class: 'rojo titulo', colspan: '6' })),
     el('tr', {}, td('REGISTRO Y CONTROL ASISTENCIA DE ACTIVIDAD Y/O EVENTO', { class: 'titulo marca', colspan: '6' })),
     el('tr', {}, td('CÓDIGO', { class: 'rojo' }), td('EV-CAL-FO-03', { class: 'marca' }), td('VERSIÓN', { class: 'rojo' }), td('7', { class: 'marca' }),
@@ -48,7 +48,7 @@ const hoja = (act, filas, pagina, total) => {
       const n = (pagina - 1) * FILAS + i + 1;
       return el('tr', {}, td(String(n), { class: 'c' }), td(r ? `${r.firstName} ${r.lastName}` : ''), td(r?.documentId), td(r?.entity), td(r?.email),
         td(r && r.consent === 1 ? 'X' : '', { class: 'c' }), td(r && r.consent === 0 ? 'X' : '', { class: 'c' }), td(r?.phone),
-        ...TIPOS.map((t) => td(r && r.attendeeType === t ? 'X' : '', { class: 'c' })), td(''));
+        ...TIPOS.map((t) => td(r && r.attendeeType === t ? 'X' : '', { class: 'c' })), el('td', { class: 'firma' }, r?.signature ? el('img', { src: r.signature, alt: 'Firma' }) : ''));
     }));
   return el('section', { class: 'hoja' }, cab, bloque, bloque2, bloque3, el('div', { class: 'legal' }, LEGAL), lista,
     el('div', { class: 'pie' }, '* Tipo de asistente: DP: Docente Planta, DO: Docente Ocasional, DC: Docente Cátedra, DI: Docente Visitante, AD: Administrativo, TO: Trabajador Oficial, ES: Estudiante, MR: Médico Residente, CO: Contratista, EX: Externo, GR: Graduados'),

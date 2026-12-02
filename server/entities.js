@@ -52,7 +52,7 @@ export const ATTENDEE_TYPES = [['DP', 'Docente de planta'], ['DO', 'Docente ocas
   ['AD', 'Administrativo'], ['TO', 'Trabajador oficial'], ['ES', 'Estudiante'], ['MR', 'Médico residente'], ['CO', 'Contratista'], ['GR', 'Graduado'], ['EX', 'Externo']];
 
 // Columnas de la tabla registrations agregadas para el formato EV-CAL-FO-03.
-export const REGISTRATION_COLUMNS = [['documentId', 'TEXT'], ['entity', 'TEXT'], ['phone', 'TEXT'], ['attendeeType', 'TEXT'], ['consent', 'INTEGER'], ['activityId', 'INTEGER']];
+export const REGISTRATION_COLUMNS = [['documentId', 'TEXT'], ['entity', 'TEXT'], ['phone', 'TEXT'], ['attendeeType', 'TEXT'], ['consent', 'INTEGER'], ['activityId', 'INTEGER'], ['signature', 'TEXT']];
 
 export const SETTING_KEYS = ['aboutIntro', 'mission', 'vision', 'founderText', 'founderPhoto', 'history', 'terms', 'phone', 'address', 'tourText', 'tourImages', 'mapLink', 'tariffs',
   'tariffsVisible', 'nomenVisible', 'staffImages', 'contactName', 'contactRole', 'contactEmail'];
@@ -86,6 +86,7 @@ export const parseRegistration = (b) => {
   const phone = txt(b.phone);
   const attendeeType = String(b.attendeeType || '');
   const consent = b.consent === 'si' ? 1 : b.consent === 'no' ? 0 : null;
+  const signature = String(b.signature || '');
   const activityId = b.activityId === undefined || b.activityId === null || b.activityId === '' ? null : Number.parseInt(b.activityId, 10);
   if (firstName.length < 2 || firstName.length > 80) return { error: 'Escriba sus nombres (entre 2 y 80 caracteres).' };
   if (lastName.length < 2 || lastName.length > 80) return { error: 'Escriba sus apellidos (entre 2 y 80 caracteres).' };
@@ -96,7 +97,8 @@ export const parseRegistration = (b) => {
   if (!ATTENDEE_TYPES.some(([k]) => k === attendeeType)) return { error: 'Elija el tipo de asistente.' };
   if (consent === null) return { error: 'Indique si autoriza el tratamiento de datos personales y el uso de la imagen.' };
   if (activityId !== null && !(activityId > 0)) return { error: 'La actividad no es válida.' };
-  return { value: { firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId } };
+  if (signature && (signature.length > 120_000 || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(signature))) return { error: 'La firma no es válida. Bórrela y vuelva a firmar.' };
+  return { value: { firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId, signature } };
 };
 
 // Fecha de hoy en Colombia (UTC-5), para el contador de visitas.
