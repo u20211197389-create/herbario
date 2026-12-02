@@ -774,3 +774,19 @@ main { padding-bottom: 40px; }
 .register-form .req{color:var(--maroon)}
 .register-form .btn-send{justify-self:start;padding:11px 26px;border:0;border-radius:8px;font:inherit;font-weight:600;color:#fff;cursor:pointer}
 .service-card p a{color:var(--maroon);font-weight:600;text-decoration:underline}
+
+/* Registro de asistencia (formato EV-CAL-FO-03) */
+.register-code{margin:0 0 6px;font-size:.85rem;font-weight:600;letter-spacing:.03em;color:var(--maroon);text-transform:uppercase}
+.register-activity{margin:6px 0 18px;padding:14px 18px;border-left:4px solid var(--gold);border-radius:8px;background:#faf7f2}
+.register-activity p{margin:2px 0}
+.register-activity-name{font-weight:700;font-size:1.15rem}
+.register-form{max-width:760px}
+.register-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.register-grid .wide{grid-column:1/-1}
+.register-form select{font:inherit;padding:10px 12px;border:1px solid #bbb;border-radius:8px;background:#fff}
+.register-consent{margin:6px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:10px}
+.register-consent legend{padding:0 6px;font-weight:600}
+.consent-text{margin:0 0 10px;font-size:.88rem;line-height:1.55;color:var(--muted);text-align:justify;max-width:none}
+.consent-option{display:inline-flex !important;align-items:center;gap:8px;margin-right:22px;font-weight:600}
+.register-done{padding:18px 20px;border-radius:10px;background:#eef6ea;color:#2c5a20;font-weight:600}
+@media(max-width:640px){.register-grid{grid-template-columns:1fr}}

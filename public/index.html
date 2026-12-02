@@ -483,14 +483,46 @@
     </section>
 
     <section class="panel view register" data-view="registro" id="registro" aria-labelledby="register-title">
-      <h2 class="page-title" id="register-title">Registro de visitantes</h2>
-      <p>Bienvenido al Herbario SURCO. Escriba sus datos para quedar registrado en el Formato 02 del herbario.</p>
+      <p class="register-code">Universidad Surcolombiana · Gestión de la Calidad · EV-CAL-FO-03</p>
+      <h2 class="page-title" id="register-title">Registro de asistencia</h2>
+      <div class="register-activity" id="reg-activity" hidden>
+        <p class="register-activity-name" id="reg-activity-name"></p>
+        <p id="reg-activity-meta"></p>
+      </div>
+      <p id="reg-intro">Bienvenido al Herbario SURCO. Escriba sus datos para registrar su asistencia.</p>
       <form class="register-form" id="register-form" novalidate>
-        <label><span>Nombre <span class="req">*</span></span><input id="reg-first" name="firstName" maxlength="80" autocomplete="given-name" required></label>
-        <label><span>Apellido <span class="req">*</span></span><input id="reg-last" name="lastName" maxlength="80" autocomplete="family-name" required></label>
-        <label><span>Correo electrónico <span class="req">*</span></span><input id="reg-email" name="email" type="email" maxlength="150" autocomplete="email" required></label>
+        <div class="register-grid">
+          <label><span>Nombres <span class="req">*</span></span><input id="reg-first" maxlength="80" autocomplete="given-name" required></label>
+          <label><span>Apellidos <span class="req">*</span></span><input id="reg-last" maxlength="80" autocomplete="family-name" required></label>
+          <label><span>No. documento de identidad <span class="req">*</span></span><input id="reg-doc" maxlength="20" inputmode="numeric" autocomplete="off" required></label>
+          <label><span>Entidad / dependencia / programa académico <span class="req">*</span></span><input id="reg-entity" maxlength="150" required></label>
+          <label><span>Correo electrónico <span class="req">*</span></span><input id="reg-email" type="email" maxlength="150" autocomplete="email" required></label>
+          <label><span>Teléfono de contacto</span><input id="reg-phone" type="tel" maxlength="20" autocomplete="tel"></label>
+          <label class="wide"><span>Tipo de asistente <span class="req">*</span></span>
+            <select id="reg-type" required>
+            <option value="">Elija una opción…</option>
+            <option value="DP">Docente de planta (DP)</option>
+            <option value="DO">Docente ocasional (DO)</option>
+            <option value="DC">Docente de cátedra (DC)</option>
+            <option value="DI">Docente visitante (DI)</option>
+            <option value="AD">Administrativo (AD)</option>
+            <option value="TO">Trabajador oficial (TO)</option>
+            <option value="ES">Estudiante (ES)</option>
+            <option value="MR">Médico residente (MR)</option>
+            <option value="CO">Contratista (CO)</option>
+            <option value="GR">Graduado (GR)</option>
+            <option value="EX">Externo (EX)</option>
+            </select>
+          </label>
+        </div>
+        <fieldset class="register-consent">
+          <legend>¿Autoriza el tratamiento de datos personales y el uso de la imagen? <span class="req">*</span></legend>
+          <p class="consent-text">“En mi calidad de titular de los datos personales y de mi imagen, autorizo de manera libre, previa, expresa e informada a la Universidad Surcolombiana para el tratamiento de mis datos personales y el uso de mi imagen (fotografías, grabaciones de audio o video) con la finalidad de ser utilizados en el desarrollo de actividades académicas, administrativas, institucionales, promocionales o de divulgación propias de la Universidad. Igualmente, autorizo que mis datos puedan ser utilizados para el contacto y la invitación a otros eventos o servicios ofrecidos por la Universidad. La Universidad Surcolombiana protegerá los datos aquí diligenciados de conformidad con lo previsto en la Ley 1581 de 2012, el Decreto 1377 de 2013, y su Política de Privacidad de Datos Personales, disponible en www.usco.edu.co”.</p>
+          <label class="consent-option"><input type="radio" name="consent" value="si"> Sí autorizo</label>
+          <label class="consent-option"><input type="radio" name="consent" value="no"> No autorizo</label>
+        </fieldset>
         <p class="request-msg" id="reg-msg" role="alert" hidden></p>
-        <button class="btn-send" id="reg-send" type="submit">Registrarme</button>
+        <button class="btn-send" id="reg-send" type="submit">Registrar asistencia</button>
       </form>
     </section>
 

@@ -87,6 +87,15 @@ const SECTIONS = {
       F('advisor', 'Director(a)'), F('abstract', 'Resumen', { type: 'area', wide: true, max: 3000 }),
       F('keywords', 'Palabras clave (separadas por comas)', { wide: true }), F('file', 'Documento (PDF o enlace)', { type: 'file', wide: true })],
   },
+  activities: {
+    title: 'Actividades', singular: 'actividad', nuevo: 'Nueva', este: 'esta', key: 'id',
+    hint: 'Cada actividad o evento tiene su código QR y su formato EV-CAL-FO-03.',
+    columns: ['date', 'name', 'place'],
+    fields: [F('name', 'Nombre de la actividad y/o evento', { required: true, wide: true }), F('objective', 'Objetivo de la actividad y/o evento', { type: 'area', wide: true }),
+      F('speaker', 'Nombre del expositor'), F('speakerType', 'Expositor', { options: ['Interno', 'Externo'] }),
+      F('place', 'Lugar'), F('date', 'Fecha (AAAA-MM-DD)'), F('time', 'Hora (por ejemplo 9:00 a. m.)'),
+      F('closed', 'Cerrar el registro (el QR deja de recibir asistentes)', { type: 'bool', wide: true })],
+  },
 };
 
 // CSV mínimo (comillas, saltos de línea y delimitador , o ;).
@@ -611,9 +620,9 @@ const renderServices = async () => {
       gallery.wrap),
     el('div', { class: 'row' }, save));
 };
-// ---------- Registro de visitantes con código QR (Formato 02) ----------
-const escapeHtml = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// ---------- Registro de asistencia con código QR (formato EV-CAL-FO-03) ----------
 const fmtDate = (v) => (v ? new Date(`${String(v).replace(' ', 'T')}Z`).toLocaleString('es-CO', { timeZone: 'America/Bogota', dateStyle: 'short', timeStyle: 'short' }) : '');
+const ATTENDEE = { DP: 'Docente de planta', DO: 'Docente ocasional', DC: 'Docente de cátedra', DI: 'Docente visitante', AD: 'Administrativo', TO: 'Trabajador oficial', ES: 'Estudiante', MR: 'Médico residente', CO: 'Contratista', GR: 'Graduado', EX: 'Externo' };
 
 // Dibuja el código QR en un canvas (librería qrcode.js incluida en el panel).
 const qrCanvas = (text, scale = 8) => {
@@ -629,66 +638,93 @@ const qrCanvas = (text, scale = 8) => {
   for (let r = 0; r < n; r += 1) for (let c = 0; c < n; c += 1) if (qr.isDark(r, c)) ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
   return canvas;
 };
+const openFo03 = (query) => window.open(`/admin/fo03.html?${query}`, '_blank', 'noopener');
 
-// Formato 02: documento de Word con la lista de registros (o vacío, como plantilla para imprimir).
-const formato02 = (rows, title) => {
-  const filled = rows.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.firstName)}</td><td>${escapeHtml(r.lastName)}</td><td>${escapeHtml(r.email)}</td><td>${escapeHtml(fmtDate(r.createdAt))}</td><td></td></tr>`);
-  const empty = Array.from({ length: rows.length ? 0 : 20 }, (_, i) => `<tr><td>${i + 1}</td><td></td><td></td><td></td><td></td><td></td></tr>`);
-  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Formato 02</title>
-<style>@page{size:29.7cm 21cm;margin:1.5cm}body{font-family:Arial,sans-serif;font-size:10pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:4pt 6pt}th{background:#8b1a1a;color:#fff}.head td{border:1px solid #000;text-align:center;font-weight:bold}</style></head><body>
-<table class="head" border="1" cellspacing="0" cellpadding="6" width="100%"><tr><td rowspan="2" width="30%">UNIVERSIDAD SURCOLOMBIANA<br>HERBARIO SURCO</td><td>FORMATO 02</td><td width="22%">Versión 1</td></tr><tr><td>REGISTRO DE VISITANTES Y ESTUDIANTES</td><td>Fecha: ${new Date().toLocaleDateString('es-CO', { timeZone: 'America/Bogota' })}</td></tr></table>
-<p>${escapeHtml(title)}</p>
-<table border="1" cellspacing="0" cellpadding="5" width="100%"><tr><th width="5%" bgcolor="#8b1a1a">N.º</th><th width="17%" bgcolor="#8b1a1a">Nombre</th><th width="17%" bgcolor="#8b1a1a">Apellido</th><th width="25%" bgcolor="#8b1a1a">Correo electrónico</th><th width="16%" bgcolor="#8b1a1a">Fecha y hora de registro</th><th width="20%" bgcolor="#8b1a1a">Firma</th></tr>${[...filled, ...empty].join('')}</table>
-<p style="margin-top:24pt">Total de registros: ${rows.length || '____'}</p><p>Responsable: ______________________________ Firma: ______________________</p></body></html>`;
-};
-const downloadDoc = (name, html) => {
-  const a = el('a', { href: URL.createObjectURL(new Blob(['\uFEFF', html], { type: 'application/msword' })), download: name });
-  document.body.append(a); a.click(); a.remove();
-};
-
+let regActivity = 'todas';
 const renderRegistros = async () => {
-  const all = await api('GET', '/api/admin/registros');
-  const url = `${location.origin}/registro/`;
-  const canvas = qrCanvas(url);
-  const from = el('input', { type: 'date' });
-  const to = el('input', { type: 'date' });
-  const search = el('input', { type: 'search', placeholder: 'Buscar por nombre o correo…' });
+  const [all, acts] = await Promise.all([api('GET', '/api/admin/registros'), api('GET', '/api/admin/activities')]);
+  const actName = (id) => acts.find((a) => a.id === id)?.name || 'Registro general';
+  const count = (id) => all.filter((r) => (r.activityId ?? null) === id).length;
+  if (regActivity !== 'todas' && regActivity !== 'general' && !acts.some((a) => String(a.id) === regActivity)) regActivity = 'todas';
+  const reload = () => renderRegistros().catch(fail);
+  const section = { ...SECTIONS.activities, entity: 'activities' };
+
+  // Código QR de la actividad elegida (o del registro general).
+  const qrBox = el('div', { class: 'card qr-card' });
+  const showQr = (act) => {
+    const url = `${location.origin}/registro/${act ? `?actividad=${act.id}` : ''}`;
+    const canvas = qrCanvas(url);
+    const name = act ? act.name : 'Registro general (sin actividad)';
+    qrBox.replaceChildren(el('div', {}, canvas), el('div', {},
+      el('h3', {}, `Código QR: ${name}`),
+      el('p', {}, 'Dirige a: ', el('a', { href: url, target: '_blank', rel: 'noopener' }, url)),
+      act && act.closed ? el('p', { class: 'error' }, 'El registro de esta actividad está cerrado: el QR muestra un aviso y no recibe asistentes.') : '',
+      location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? el('p', { class: 'error' }, 'Está en el servidor local: este código solo funciona en este equipo. Genere el QR desde el sitio en línea para imprimirlo.') : '',
+      el('div', { class: 'row' },
+        el('button', { class: 'btn', type: 'button', onclick: () => { const a = el('a', { href: canvas.toDataURL('image/png'), download: `QR-registro-${act ? act.id : 'general'}.png` }); document.body.append(a); a.click(); a.remove(); } }, 'Descargar QR (PNG)'),
+        el('button', { class: 'btn ghost', type: 'button', onclick: () => openFo03(act ? `actividad=${act.id}` : 'actividad=general') }, 'Ver formato EV-CAL-FO-03'),
+        el('button', { class: 'btn ghost', type: 'button', onclick: () => openFo03(act ? `actividad=${act.id}&vacio=1` : 'vacio=1') }, 'Plantilla vacía'))));
+  };
+
+  // Lista de actividades.
+  const actRows = acts.map((a) => el('tr', {},
+    el('td', {}, a.date || ''), el('td', {}, a.name), el('td', {}, a.place || ''), el('td', {}, String(count(a.id))), el('td', {}, a.closed ? 'Cerrado' : 'Abierto'),
+    el('td', { class: 'actions' },
+      el('button', { class: 'btn small', type: 'button', onclick: () => { showQr(a); qrBox.scrollIntoView({ behavior: 'smooth' }); } }, 'QR'),
+      el('button', { class: 'btn small ghost', type: 'button', onclick: () => openFo03(`actividad=${a.id}`) }, 'Formato'),
+      isAdmin() ? el('button', { class: 'btn small ghost', type: 'button', onclick: () => openForm(section, a, reload) }, 'Editar') : null,
+      isAdmin() ? el('button', { class: 'btn small danger', type: 'button', onclick: async () => {
+        if (!confirm(`¿Eliminar la actividad «${a.name}»? Sus registros quedan como «Registro general».`)) return;
+        try { await api('DELETE', `/api/admin/activities/${a.id}`); toast('Actividad eliminada.'); reload(); } catch (e) { fail(e); }
+      } }, 'Eliminar') : null)));
+  const actTable = acts.length
+    ? el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Fecha', 'Actividad', 'Lugar', 'Registros', 'Estado', ''].map((h) => el('th', {}, h)))), el('tbody', {}, ...actRows)))
+    : el('p', { class: 'hint' }, 'Aún no hay actividades. Cree una para tener su código QR y su formato.');
+
+  // Registros de asistencia.
+  const filter = el('select', { class: 'compact', onchange: () => { regActivity = filter.value; draw(); } },
+    el('option', { value: 'todas' }, 'Todas las actividades'), el('option', { value: 'general' }, `Registro general (${count(null)})`),
+    ...acts.map((a) => el('option', { value: String(a.id) }, `${a.name} (${count(a.id)})`)));
+  filter.value = regActivity;
+  const search = el('input', { type: 'search', placeholder: 'Buscar por nombre, documento o correo…' });
   const body = el('tbody');
-  const count = el('span', { class: 'hint' });
-  const day = (r) => new Date(`${String(r.createdAt).replace(' ', 'T')}Z`).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+  const counter = el('span', { class: 'hint' });
   const shown = () => {
     const q = search.value.trim().toLowerCase();
-    return all.filter((r) => (!from.value || day(r) >= from.value) && (!to.value || day(r) <= to.value) && (!q || `${r.firstName} ${r.lastName} ${r.email}`.toLowerCase().includes(q)));
+    return all.filter((r) => (regActivity === 'todas' || (regActivity === 'general' ? r.activityId == null : String(r.activityId) === regActivity))
+      && (!q || `${r.firstName} ${r.lastName} ${r.documentId || ''} ${r.email}`.toLowerCase().includes(q)));
   };
   const draw = () => {
     const rows = shown();
-    body.replaceChildren(...rows.map((r) => el('tr', {}, el('td', {}, fmtDate(r.createdAt)), el('td', {}, r.firstName), el('td', {}, r.lastName), el('td', {}, r.email),
+    body.replaceChildren(...[...rows].reverse().map((r) => el('tr', {},
+      el('td', {}, fmtDate(r.createdAt)), el('td', {}, el('div', { class: 'col-activity' }, actName(r.activityId ?? null))), el('td', {}, `${r.firstName} ${r.lastName}`), el('td', {}, r.documentId || ''), el('td', {}, r.entity || ''),
+      el('td', {}, r.email), el('td', {}, r.phone || ''), el('td', { title: ATTENDEE[r.attendeeType] || '' }, r.attendeeType || ''),
+      el('td', {}, r.consent === 1 ? 'Sí' : r.consent === 0 ? 'No' : ''),
       el('td', { class: 'actions' }, isAdmin() ? el('button', { class: 'btn small danger', type: 'button', onclick: async () => {
         if (!confirm(`¿Eliminar el registro de ${r.firstName} ${r.lastName}?`)) return;
-        try { await api('DELETE', `/api/admin/registros/${r.id}`); toast('Registro eliminado.'); renderRegistros().catch(fail); } catch (e) { fail(e); }
+        try { await api('DELETE', `/api/admin/registros/${r.id}`); toast('Registro eliminado.'); reload(); } catch (e) { fail(e); }
       } }, 'Eliminar') : ''))));
-    if (!rows.length) body.replaceChildren(el('tr', {}, el('td', { colSpan: 5, class: 'empty' }, 'Sin registros.')));
-    count.textContent = `${rows.length} de ${all.length}`;
+    if (!rows.length) body.replaceChildren(el('tr', {}, el('td', { colSpan: 10, class: 'empty' }, 'Sin registros.')));
+    counter.textContent = `${rows.length} de ${all.length}`;
   };
-  [from, to, search].forEach((n) => n.addEventListener('input', draw));
+  search.addEventListener('input', draw);
   const today = new Date().toISOString().slice(0, 10);
-  const range = () => (from.value || to.value ? `Registros del ${from.value || 'inicio'} al ${to.value || 'hoy'}.` : 'Todos los registros.');
-  $('panel').replaceChildren(el('h2', {}, 'Registro de visitantes (código QR)'),
-    el('p', { class: 'hint' }, 'Los estudiantes y visitantes escanean el código QR, escriben su nombre, apellido y correo, y quedan registrados automáticamente. Desde aquí se descarga el Formato 02 con los registros, o la plantilla vacía para diligenciar a mano.'),
-    el('div', { class: 'card qr-card' },
-      el('div', {}, canvas),
-      el('div', {},
-        el('h3', {}, 'Código QR del registro'),
-        el('p', {}, 'Dirige a: ', el('a', { href: url, target: '_blank', rel: 'noopener' }, url)),
-        location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? el('p', { class: 'error' }, 'Está en el servidor local: este código solo funciona en este equipo. Genere el QR desde el sitio en línea para imprimirlo.') : '',
-        el('div', { class: 'row' },
-          el('button', { class: 'btn', type: 'button', onclick: () => { const a = el('a', { href: canvas.toDataURL('image/png'), download: 'QR-registro-herbario-surco.png' }); document.body.append(a); a.click(); a.remove(); } }, 'Descargar QR (PNG)'),
-          el('button', { class: 'btn ghost', type: 'button', onclick: () => downloadDoc('Formato_02_plantilla.doc', formato02([], 'Plantilla para diligenciar a mano.')) }, 'Descargar plantilla vacía')))),
-    el('div', { class: 'toolbar' }, search, el('label', {}, 'Desde ', from), el('label', {}, 'Hasta ', to),
-      el('button', { class: 'btn', type: 'button', onclick: () => { const rows = shown(); if (!rows.length) return toast('No hay registros en ese rango.', true); downloadDoc(`Formato_02_registros_${today}.doc`, formato02([...rows].reverse(), range())); } }, 'Descargar Formato 02'),
-      el('button', { class: 'btn ghost', type: 'button', onclick: () => download(`registros-${today}.csv`, [['Fecha', 'Nombre', 'Apellido', 'Correo'], ...shown().map((r) => [fmtDate(r.createdAt), r.firstName, r.lastName, r.email])].map((row) => row.map((v) => csvCell(String(v ?? ''))).join(',')).join('\n')) }, 'Exportar CSV'),
-      count),
-    el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Fecha', 'Nombre', 'Apellido', 'Correo', ''].map((h) => el('th', {}, h)))), body)));
+  const csv = () => download(`registros-asistencia-${today}.csv`, [['Fecha', 'Nombres', 'Apellidos', 'Documento', 'Entidad / programa', 'Correo', 'Teléfono', 'Tipo de asistente', 'Autoriza datos', 'Actividad'],
+    ...shown().map((r) => [fmtDate(r.createdAt), r.firstName, r.lastName, r.documentId || '', r.entity || '', r.email, r.phone || '', r.attendeeType || '', r.consent === 1 ? 'Sí' : r.consent === 0 ? 'No' : '', actName(r.activityId ?? null)])]
+    .map((row) => row.map((v) => csvCell(String(v ?? ''))).join(',')).join('\n'));
+
+  $('panel').replaceChildren(el('h2', {}, 'Registro de asistencia (código QR)'),
+    el('p', { class: 'hint' }, 'Cree la actividad o evento, descargue su código QR e imprímalo. Los asistentes lo escanean, llenan los datos del formato EV-CAL-FO-03 de la Universidad (nombres, documento, programa, correo, teléfono, tipo de asistente y autorización de datos) y quedan registrados automáticamente. El formato se abre listo para imprimir o guardar como PDF, con la columna de firma.'),
+    el('div', { class: 'card' },
+      el('div', { class: 'card-head' }, el('h3', {}, 'Actividades y eventos'),
+        isAdmin() ? el('button', { class: 'btn', type: 'button', onclick: () => openForm(section, null, reload) }, '+ Nueva actividad') : null),
+      actTable),
+    qrBox,
+    el('div', { class: 'toolbar' }, filter, search,
+      el('button', { class: 'btn', type: 'button', onclick: () => openFo03(`actividad=${regActivity}`) }, 'Ver formato EV-CAL-FO-03'),
+      el('button', { class: 'btn ghost', type: 'button', onclick: csv }, 'Exportar CSV'), counter),
+    el('div', { class: 'table-wrap' }, el('table', { class: 'wide-table' }, el('thead', {}, el('tr', {}, ...['Fecha', 'Actividad', 'Nombres y apellidos', 'Documento', 'Entidad / programa', 'Correo', 'Teléfono', 'Tipo', 'Autoriza', ''].map((h) => el('th', {}, h)))), body)));
+  showQr(acts.find((a) => String(a.id) === regActivity) || acts.find((a) => !a.closed) || null);
   draw();
 };
 

@@ -1,4 +1,4 @@
-import { ENTITIES, SETTING_KEYS, ROTATING_ROLES, columns, clean, requiredError, passwordProblem, settingProblem, parseRegistration, todayCO } from '../server/entities.js';
+import { ENTITIES, SETTING_KEYS, ROTATING_ROLES, REGISTRATION_COLUMNS, columns, clean, requiredError, passwordProblem, settingProblem, parseRegistration, todayCO } from '../server/entities.js';
 import { buildDecisionMail, buildResetMail, buildRegistrationMail } from '../server/mailtext.js';
 import { mailConfigured, sendMail } from './mailer.js';
 
@@ -206,10 +206,13 @@ const ensureSchema = (env) => {
   schemaReady ??= (async () => {
     await env.DB.batch([
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS theses (id INTEGER PRIMARY KEY AUTOINCREMENT, ${columns(ENTITIES.theses).join(', ')})`),
+      env.DB.prepare(`CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, ${columns(ENTITIES.activities).join(', ')})`),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS visits (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS registrations (id INTEGER PRIMARY KEY AUTOINCREMENT, firstName TEXT NOT NULL, lastName TEXT NOT NULL, email TEXT NOT NULL, createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS password_resets (tokenHash TEXT PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt INTEGER NOT NULL)'),
     ]);
+    const regCols = new Set((await env.DB.prepare('PRAGMA table_info(registrations)').all()).results.map((c) => c.name));
+    for (const [name, type] of REGISTRATION_COLUMNS) if (!regCols.has(name)) await env.DB.prepare(`ALTER TABLE registrations ADD COLUMN ${name} ${type}`).run();
     for (const e of Object.values(ENTITIES)) {
       const have = new Set((await env.DB.prepare(`PRAGMA table_info(${e.table})`).all()).results.map((c) => c.name));
       for (const fld of e.fields) {
@@ -267,10 +270,21 @@ const handleApi = async (request, env, url, ctx) => {
     if (await blockedMinutes(env, `reg:${ip}`, 10)) throw new HttpError(429, 'Demasiados registros desde este equipo. Intente más tarde.');
     const { value, error } = parseRegistration(await readJson(request, 5_000));
     if (error) throw new HttpError(400, error);
-    await env.DB.prepare('INSERT INTO registrations (firstName, lastName, email) VALUES (?, ?, ?)').bind(value.firstName, value.lastName, value.email).run();
+    const act = value.activityId ? await env.DB.prepare('SELECT name, closed FROM activities WHERE id = ?').bind(value.activityId).first() : null;
+    if (value.activityId && (!act || act.closed)) throw new HttpError(400, 'Esta actividad no existe o ya cerró el registro.');
+    await env.DB.prepare('INSERT INTO registrations (firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(value.firstName, value.lastName, value.documentId, value.entity, value.email, value.phone, value.attendeeType, value.consent, value.activityId).run();
     await hit(env, `reg:${ip}`, 60 * 60 * 1000);
-    if (mailConfigured(env)) ctx?.waitUntil(sendMail(env, buildRegistrationMail(value)).catch((e) => console.error('Error enviando correo:', e.message)));
+    if (mailConfigured(env)) ctx?.waitUntil(sendMail(env, buildRegistrationMail(value, act?.name)).catch((e) => console.error('Error enviando correo:', e.message)));
     return json(201, { ok: true });
+  }
+
+  // Datos públicos de una actividad, para el encabezado del formulario de registro.
+  const actMatch = route.match(/^\/api\/actividad\/(\d{1,9})$/);
+  if (actMatch && method === 'GET') {
+    const act = await env.DB.prepare('SELECT id, name, place, date, time, closed FROM activities WHERE id = ?').bind(Number(actMatch[1])).first();
+    if (!act) throw new HttpError(404, 'La actividad no existe.');
+    return json(200, { ...act, closed: Boolean(act.closed) });
   }
 
   // Olvidé mi contraseña: se envía un enlace de 1 hora al correo de la cuenta. La respuesta no revela si existe.
@@ -392,7 +406,7 @@ const handleApi = async (request, env, url, ctx) => {
   const regMatch = route.match(/^\/api\/admin\/registros(?:\/(\d+))?$/);
   if (regMatch) {
     if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar los registros.');
-    if (!regMatch[1] && method === 'GET') return json(200, (await env.DB.prepare('SELECT id, firstName, lastName, email, createdAt FROM registrations ORDER BY id DESC').all()).results);
+    if (!regMatch[1] && method === 'GET') return json(200, (await env.DB.prepare('SELECT id, firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId, createdAt FROM registrations ORDER BY id').all()).results);
     if (regMatch[1] && method === 'DELETE') {
       if (user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede eliminar registros.');
       await env.DB.prepare('DELETE FROM registrations WHERE id = ?').bind(Number(regMatch[1])).run();
@@ -491,7 +505,7 @@ const handleApi = async (request, env, url, ctx) => {
     return json(200, { ok: true });
   }
 
-  const m = route.match(/^\/api\/admin\/(specimens|publications|library|members|theses)(?:\/(bulk|[^/]+))?$/);
+  const m = route.match(/^\/api\/admin\/(specimens|publications|library|members|theses|activities)(?:\/(bulk|[^/]+))?$/);
   if (m) {
     const entity = m[1];
     const sub = m[2];

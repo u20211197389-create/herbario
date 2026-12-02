@@ -37,7 +37,22 @@ export const ENTITIES = {
       f('advisor', 'text', 200), f('abstract', 'text', 3000), f('keywords', 'list', 500), f('file', 'url', 500),
     ],
   },
+  // Actividades y eventos del registro de asistencia (formato EV-CAL-FO-03); cada una tiene su código QR.
+  activities: {
+    table: 'activities', key: 'id', order: 'date DESC, id DESC',
+    fields: [
+      f('name', 'text', 200), f('objective', 'text', 1000), f('speaker', 'text', 200), f('speakerType', 'text', 20),
+      f('place', 'text', 200), f('date', 'text', 10), f('time', 'text', 20), f('closed', 'bool'),
+    ],
+  },
 };
+
+// Tipos de asistente del formato EV-CAL-FO-03 de la Universidad Surcolombiana.
+export const ATTENDEE_TYPES = [['DP', 'Docente de planta'], ['DO', 'Docente ocasional'], ['DC', 'Docente de cátedra'], ['DI', 'Docente visitante'],
+  ['AD', 'Administrativo'], ['TO', 'Trabajador oficial'], ['ES', 'Estudiante'], ['MR', 'Médico residente'], ['CO', 'Contratista'], ['GR', 'Graduado'], ['EX', 'Externo']];
+
+// Columnas de la tabla registrations agregadas para el formato EV-CAL-FO-03.
+export const REGISTRATION_COLUMNS = [['documentId', 'TEXT'], ['entity', 'TEXT'], ['phone', 'TEXT'], ['attendeeType', 'TEXT'], ['consent', 'INTEGER'], ['activityId', 'INTEGER']];
 
 export const SETTING_KEYS = ['aboutIntro', 'mission', 'vision', 'founderText', 'founderPhoto', 'history', 'terms', 'phone', 'address', 'tourText', 'tourImages', 'mapLink', 'tariffs',
   'tariffsVisible', 'nomenVisible', 'staffImages', 'contactName', 'contactRole', 'contactEmail'];
@@ -60,15 +75,28 @@ export const settingProblem = (k, v) => {
   return null;
 };
 
-// Registro de estudiantes (formulario del código QR).
+// Registro de asistencia (formulario del código QR, formato EV-CAL-FO-03).
 export const parseRegistration = (b) => {
-  const firstName = String(b.firstName || '').trim().replace(/\s+/g, ' ');
-  const lastName = String(b.lastName || '').trim().replace(/\s+/g, ' ');
+  const txt = (v) => String(v ?? '').trim().replace(/\s+/g, ' ');
+  const firstName = txt(b.firstName);
+  const lastName = txt(b.lastName);
+  const documentId = txt(b.documentId).replace(/\s/g, '');
+  const entity = txt(b.entity);
   const email = String(b.email || '').trim().toLowerCase();
-  if (firstName.length < 2 || firstName.length > 80) return { error: 'Escriba su nombre (entre 2 y 80 caracteres).' };
-  if (lastName.length < 2 || lastName.length > 80) return { error: 'Escriba su apellido (entre 2 y 80 caracteres).' };
+  const phone = txt(b.phone);
+  const attendeeType = String(b.attendeeType || '');
+  const consent = b.consent === 'si' ? 1 : b.consent === 'no' ? 0 : null;
+  const activityId = b.activityId === undefined || b.activityId === null || b.activityId === '' ? null : Number.parseInt(b.activityId, 10);
+  if (firstName.length < 2 || firstName.length > 80) return { error: 'Escriba sus nombres (entre 2 y 80 caracteres).' };
+  if (lastName.length < 2 || lastName.length > 80) return { error: 'Escriba sus apellidos (entre 2 y 80 caracteres).' };
+  if (!/^[A-Za-z0-9.-]{4,20}$/.test(documentId)) return { error: 'Escriba su número de documento de identidad (entre 4 y 20 caracteres, sin espacios).' };
+  if (entity.length < 2 || entity.length > 150) return { error: 'Escriba su entidad, dependencia o programa académico.' };
   if (email.length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: 'Escriba un correo electrónico válido.' };
-  return { value: { firstName, lastName, email } };
+  if (phone && !/^[0-9+() -]{7,20}$/.test(phone)) return { error: 'El teléfono de contacto no es válido.' };
+  if (!ATTENDEE_TYPES.some(([k]) => k === attendeeType)) return { error: 'Elija el tipo de asistente.' };
+  if (consent === null) return { error: 'Indique si autoriza el tratamiento de datos personales y el uso de la imagen.' };
+  if (activityId !== null && !(activityId > 0)) return { error: 'La actividad no es válida.' };
+  return { value: { firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId } };
 };
 
 // Fecha de hoy en Colombia (UTC-5), para el contador de visitas.
@@ -119,5 +147,8 @@ export const requiredError = (entityName, value) => {
   if (entityName === 'library' && !value.title) return 'El título es obligatorio.';
   if (entityName === 'members' && !value.role) return 'El cargo es obligatorio.';
   if (entityName === 'theses' && !value.title) return 'El título es obligatorio.';
+  if (entityName === 'activities' && !value.name) return 'El nombre de la actividad es obligatorio.';
+  if (entityName === 'activities' && value.date && !/^\d{4}-\d{2}-\d{2}$/.test(value.date)) return 'La fecha debe tener el formato AAAA-MM-DD.';
+  if (entityName === 'activities' && value.speakerType && !['Interno', 'Externo'].includes(value.speakerType)) return 'El expositor debe ser Interno o Externo.';
   return null;
 };

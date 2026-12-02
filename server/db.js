@@ -4,7 +4,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
-import { ENTITIES, SETTING_KEYS, DEFAULT_MEMBERS, ROTATING_ROLES, columns, clean, requiredError, settingProblem } from './entities.js';
+import { ENTITIES, SETTING_KEYS, DEFAULT_MEMBERS, ROTATING_ROLES, REGISTRATION_COLUMNS, columns, clean, requiredError, settingProblem } from './entities.js';
 export { ENTITIES, SETTING_KEYS, clean };
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS image_requests (
   status TEXT NOT NULL DEFAULT 'pendiente', token TEXT, expiresAt INTEGER,
   createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, decidedAt TEXT);
 CREATE TABLE IF NOT EXISTS theses (id INTEGER PRIMARY KEY AUTOINCREMENT, ${columns(ENTITIES.theses).join(', ')});
+CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, ${columns(ENTITIES.activities).join(', ')});
 CREATE TABLE IF NOT EXISTS visits (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS registrations (
   id INTEGER PRIMARY KEY AUTOINCREMENT, firstName TEXT NOT NULL, lastName TEXT NOT NULL, email TEXT NOT NULL,
@@ -44,6 +45,10 @@ if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'displa
 }
 if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'role')) {
   db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'administrador'");
+}
+{
+  const have = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((c) => c.name));
+  for (const [name, type] of REGISTRATION_COLUMNS) if (!have.has(name)) db.exec(`ALTER TABLE registrations ADD COLUMN ${name} ${type}`);
 }
 if (!db.prepare('PRAGMA table_info(image_requests)').all().some((c) => c.name === 'kind')) {
   db.exec("ALTER TABLE image_requests ADD COLUMN kind TEXT NOT NULL DEFAULT 'imagen'");

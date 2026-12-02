@@ -180,9 +180,20 @@ const handleApi = async (req, res, url) => {
     if (tooMany(`reg:${ip}`, 10, 60 * 60 * 1000)) throw new HttpError(429, 'Demasiados registros desde este equipo. Intente más tarde.');
     const { value, error } = parseRegistration(await readJson(req, 5_000));
     if (error) throw new HttpError(400, error);
-    db.prepare('INSERT INTO registrations (firstName, lastName, email) VALUES (?, ?, ?)').run(value.firstName, value.lastName, value.email);
-    if (mailConfigured()) sendMail(buildRegistrationMail(value)).catch((e) => console.error('Error enviando correo:', e.message));
+    const act = value.activityId ? db.prepare('SELECT name, closed FROM activities WHERE id = ?').get(value.activityId) : null;
+    if (value.activityId && (!act || act.closed)) throw new HttpError(400, 'Esta actividad no existe o ya cerró el registro.');
+    db.prepare('INSERT INTO registrations (firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(value.firstName, value.lastName, value.documentId, value.entity, value.email, value.phone, value.attendeeType, value.consent, value.activityId);
+    if (mailConfigured()) sendMail(buildRegistrationMail(value, act?.name)).catch((e) => console.error('Error enviando correo:', e.message));
     return json(res, 201, { ok: true });
+  }
+
+  // Datos públicos de una actividad, para el encabezado del formulario de registro.
+  const actMatch = route.match(/^\/api\/actividad\/(\d{1,9})$/);
+  if (actMatch && method === 'GET') {
+    const act = db.prepare('SELECT id, name, place, date, time, closed FROM activities WHERE id = ?').get(Number(actMatch[1]));
+    if (!act) throw new HttpError(404, 'La actividad no existe.');
+    return json(res, 200, { ...act, closed: Boolean(act.closed) });
   }
 
   // Olvidé mi contraseña: se envía un enlace de 1 hora al correo de la cuenta. La respuesta no revela si existe.
@@ -295,7 +306,7 @@ const handleApi = async (req, res, url) => {
   const regMatch = route.match(/^\/api\/admin\/registros(?:\/(\d+))?$/);
   if (regMatch) {
     if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar los registros.');
-    if (!regMatch[1] && method === 'GET') return json(res, 200, db.prepare('SELECT id, firstName, lastName, email, createdAt FROM registrations ORDER BY id DESC').all().map((r) => ({ ...r })));
+    if (!regMatch[1] && method === 'GET') return json(res, 200, db.prepare('SELECT id, firstName, lastName, documentId, entity, email, phone, attendeeType, consent, activityId, createdAt FROM registrations ORDER BY id').all().map((r) => ({ ...r })));
     if (regMatch[1] && method === 'DELETE') {
       if (user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede eliminar registros.');
       db.prepare('DELETE FROM registrations WHERE id = ?').run(Number(regMatch[1]));
@@ -390,7 +401,7 @@ const handleApi = async (req, res, url) => {
     return json(res, 200, { ok: true });
   }
 
-  const m = route.match(/^\/api\/admin\/(specimens|publications|library|members|theses)(?:\/(bulk|[^/]+))?$/);
+  const m = route.match(/^\/api\/admin\/(specimens|publications|library|members|theses|activities)(?:\/(bulk|[^/]+))?$/);
   if (m) {
     const entity = m[1];
     const sub = m[2];

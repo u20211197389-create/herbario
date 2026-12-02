@@ -23,8 +23,8 @@ export const buildResetMail = (email, token, origin) => ({
 });
 
 // Confirmación del registro hecho con el código QR (Formato 02).
-export const buildRegistrationMail = ({ firstName, lastName, email }) => ({
+export const buildRegistrationMail = ({ firstName, lastName, email, documentId, entity }, activity) => ({
   to: email,
-  subject: 'Herbario SURCO: registro recibido',
-  text: `Hola ${firstName} ${lastName},\n\nSu registro en el Herbario SURCO quedó guardado con estos datos:\n\nNombre: ${firstName}\nApellido: ${lastName}\nCorreo: ${email}\nFecha: ${new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' })}\n\nGracias por visitarnos.${SIGN}`,
+  subject: 'Herbario SURCO: registro de asistencia recibido',
+  text: `Hola ${firstName} ${lastName},\n\nSu asistencia quedó registrada en el Herbario SURCO con estos datos:\n\n${activity ? `Actividad: ${activity}\n` : ''}Nombres y apellidos: ${firstName} ${lastName}\nDocumento: ${documentId}\nEntidad o programa: ${entity}\nCorreo: ${email}\nFecha: ${new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' })}\n\nGracias por participar.${SIGN}`,
 });

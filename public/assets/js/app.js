@@ -1182,17 +1182,43 @@ const renderTheses = () => {
 };
 document.getElementById('thesis-query').addEventListener('input', renderTheses);
 
-// Registro de visitantes (página abierta con el código QR del herbario).
+// Registro de asistencia (formato EV-CAL-FO-03), abierto con el código QR de cada actividad: /registro/?actividad=<id>.
+const regActivity = (() => { const v = new URLSearchParams(window.location.search).get('actividad'); return /^\d{1,9}$/.test(v || '') ? v : ''; })();
+if (regActivity && !window.SITE_STATIC) {
+  fetch(`/api/actividad/${regActivity}`)
+    .then((r) => (r.ok ? r.json() : Promise.reject()))
+    .then((act) => {
+      document.getElementById('reg-activity-name').textContent = act.name;
+      document.getElementById('reg-activity-meta').textContent = [act.place, act.date, act.time].filter(Boolean).join(' · ');
+      document.getElementById('reg-activity').hidden = false;
+      if (act.closed) {
+        document.getElementById('reg-intro').textContent = 'El registro de esta actividad ya está cerrado.';
+        document.getElementById('register-form').hidden = true;
+      }
+    })
+    .catch(() => { document.getElementById('reg-intro').textContent = 'No se encontró la actividad de este código QR. Puede registrarse de todas formas.'; });
+}
 document.getElementById('register-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const msg = document.getElementById('reg-msg');
   const say = (text, ok) => { msg.textContent = text; msg.classList.toggle('ok', Boolean(ok)); msg.hidden = !text; };
-  const body = { firstName: document.getElementById('reg-first').value.trim(), lastName: document.getElementById('reg-last').value.trim(), email: document.getElementById('reg-email').value.trim() };
-  if (body.firstName.length < 2) return say('Escriba su nombre.');
-  if (body.lastName.length < 2) return say('Escriba su apellido.');
+  const val = (id) => document.getElementById(id).value.trim();
+  const body = {
+    firstName: val('reg-first'), lastName: val('reg-last'), documentId: val('reg-doc').replace(/\s/g, ''), entity: val('reg-entity'),
+    email: val('reg-email'), phone: val('reg-phone'), attendeeType: val('reg-type'),
+    consent: (document.querySelector('#register-form input[name="consent"]:checked') || {}).value || '',
+    activityId: regActivity || null,
+  };
+  if (body.firstName.length < 2) return say('Escriba sus nombres.');
+  if (body.lastName.length < 2) return say('Escriba sus apellidos.');
+  if (!/^[A-Za-z0-9.-]{4,20}$/.test(body.documentId)) return say('Escriba su número de documento de identidad.');
+  if (body.entity.length < 2) return say('Escriba su entidad, dependencia o programa académico.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return say('Escriba un correo electrónico válido.');
+  if (!body.attendeeType) return say('Elija el tipo de asistente.');
+  if (!body.consent) return say('Indique si autoriza el tratamiento de datos personales y el uso de la imagen.');
   if (window.SITE_STATIC) {
-    window.location.href = `mailto:herbario@usco.edu.co?subject=${encodeURIComponent('Registro de visitante')}&body=${encodeURIComponent(`Nombre: ${body.firstName}\nApellido: ${body.lastName}\nCorreo: ${body.email}`)}`;
+    const text = Object.entries({ Nombres: body.firstName, Apellidos: body.lastName, Documento: body.documentId, Entidad: body.entity, Correo: body.email, Teléfono: body.phone, 'Tipo de asistente': body.attendeeType, 'Autoriza datos': body.consent }).map(([k, v]) => `${k}: ${v}`).join('\n');
+    window.location.href = `mailto:herbario@usco.edu.co?subject=${encodeURIComponent('Registro de asistencia')}&body=${encodeURIComponent(text)}`;
     return say('Se abrió su programa de correo para enviar el registro.', true);
   }
   const send = document.getElementById('reg-send');
@@ -1201,8 +1227,12 @@ document.getElementById('register-form').addEventListener('submit', async (event
     const response = await fetch('/api/registro', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'herbario' }, body: JSON.stringify(body) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'No se pudo guardar el registro.');
-    event.target.reset();
-    say('¡Registro guardado! Gracias por visitar el Herbario SURCO.', true);
+    const done = createElement('p', 'register-done', `¡Asistencia registrada! Gracias, ${body.firstName}.`);
+    const again = createElement('button', 'link-btn', 'Registrar a otra persona');
+    again.type = 'button';
+    again.addEventListener('click', () => { done.remove(); again.remove(); event.target.reset(); event.target.hidden = false; say(''); });
+    event.target.hidden = true;
+    event.target.after(done, again);
   } catch (error) {
     say(error.message);
   } finally {

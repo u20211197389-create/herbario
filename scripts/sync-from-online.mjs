@@ -14,7 +14,7 @@ const remote = (sql) => {
   return JSON.parse(out)[0].results;
 };
 
-const TABLES = ['specimens', 'publications', 'library_items', 'members', 'settings', 'image_requests', 'theses', 'registrations', 'visits'];
+const TABLES = ['specimens', 'publications', 'library_items', 'members', 'settings', 'image_requests', 'theses', 'activities', 'registrations', 'visits'];
 const incoming = {};
 for (const t of TABLES) {
   incoming[t] = remote(`SELECT * FROM ${t}`);
