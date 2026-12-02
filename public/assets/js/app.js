@@ -1060,7 +1060,8 @@ document.addEventListener('click', (event) => {
   const url = new URL(link.href, window.location.href);
   const internal = url.origin === window.location.origin && !url.hash
     && !new RegExp(`^${BASE}/(admin|uploads|assets)(/|$)`).test(url.pathname);
-  if (!internal) return;
+  // Los enlaces con datos en la dirección (por ejemplo /registro/?actividad=1) se abren recargando la página para no perderlos.
+  if (!internal || url.search) return;
   event.preventDefault();
   navigate(url.pathname);
 });
