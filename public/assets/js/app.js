@@ -442,7 +442,7 @@ const showView = () => {
   if (detailBook) renderBookDetail(detailBook);
   if (detailPub) renderPubDetail(detailPub);
   views.forEach((view) => { view.hidden = view.dataset.view !== current; });
-  const activeMenu = current === 'publicaciones-detalle' || current === 'publicaciones' ? 'servicios' : current === 'ejemplar' || current === 'busqueda-avanzada' ? 'especimenes' : ['biblioteca', 'biblioteca-detalle', 'tour-cientifico', 'consulta-coleccion', 'tesis'].includes(current) ? 'servicios' : current;
+  const activeMenu = current === 'publicaciones-detalle' || current === 'publicaciones' ? 'servicios' : current === 'ejemplar' || current === 'busqueda-avanzada' ? 'especimenes' : ['biblioteca', 'biblioteca-detalle', 'tour-cientifico', 'consulta-coleccion', 'tesis', 'registro'].includes(current) ? 'servicios' : current;
   menuLinks.forEach((link) => link.classList.toggle('is-active', link.getAttribute('href') === toPath(activeMenu)));
   window.scrollTo(0, 0);
 };
@@ -1184,7 +1184,51 @@ document.getElementById('thesis-query').addEventListener('input', renderTheses);
 
 // Registro de asistencia (formato EV-CAL-FO-03), abierto con el código QR de cada actividad: /registro/?actividad=<id>.
 const regActivity = (() => { const v = new URLSearchParams(window.location.search).get('actividad'); return /^\d{1,9}$/.test(v || '') ? v : ''; })();
+// Dibuja un código QR en un canvas (librería qrcode.js, también usada en el panel).
+const drawQr = (canvas, text, scale = 6) => {
+  if (typeof qrcode === 'undefined') return;
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  canvas.width = canvas.height = (n + 8) * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#000';
+  for (let r = 0; r < n; r += 1) for (let c = 0; c < n; c += 1) if (qr.isDark(r, c)) ctx.fillRect((c + 4) * scale, (r + 4) * scale, scale, scale);
+};
+const regUrl = (id) => `${window.location.origin}${BASE}/registro/?actividad=${id}`;
+
+// Sin actividad: lista de actividades abiertas, cada una con su código QR.
+if (!regActivity && !window.SITE_STATIC) {
+  fetch('/api/actividades')
+    .then((r) => (r.ok ? r.json() : []))
+    .then((acts) => {
+      if (!acts.length) return;
+      const box = document.getElementById('reg-list');
+      box.replaceChildren(createElement('h3', '', 'Actividades con el registro abierto'), ...acts.map((a) => {
+        const card = createElement('article', 'register-card');
+        const canvas = document.createElement('canvas');
+        canvas.setAttribute('aria-label', `Código QR de ${a.name}`);
+        drawQr(canvas, regUrl(a.id), 4);
+        const info = createElement('div');
+        info.append(createElement('p', 'register-activity-name', a.name), createElement('p', '', [a.place, a.date, a.time].filter(Boolean).join(' · ')));
+        const go = createElement('a', 'service-btn', 'Registrarme en esta actividad');
+        go.href = regUrl(a.id);
+        info.append(go);
+        card.append(canvas, info);
+        return card;
+      }));
+      box.hidden = false;
+      document.getElementById('reg-intro').textContent = 'Escanee el código QR de su actividad o pulse «Registrarme». Si su actividad no aparece, puede registrarse con el formulario de abajo.';
+    })
+    .catch(() => {});
+}
+
+// Con actividad: el código QR al lado del formulario, para proyectarlo en la pantalla del evento.
 if (regActivity && !window.SITE_STATIC) {
+  drawQr(document.getElementById('reg-qr-canvas'), regUrl(regActivity));
+  document.getElementById('reg-qr').hidden = false;
   fetch(`/api/actividad/${regActivity}`)
     .then((r) => (r.ok ? r.json() : Promise.reject()))
     .then((act) => {

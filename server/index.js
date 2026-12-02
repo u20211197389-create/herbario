@@ -188,6 +188,11 @@ const handleApi = async (req, res, url) => {
     return json(res, 201, { ok: true });
   }
 
+  // Actividades con el registro abierto, para la página pública de registro.
+  if (route === '/api/actividades' && method === 'GET') {
+    return json(res, 200, db.prepare('SELECT id, name, place, date, time FROM activities WHERE closed IS NOT 1 ORDER BY date DESC, id DESC LIMIT 50').all().map((r) => ({ ...r })));
+  }
+
   // Datos públicos de una actividad, para el encabezado del formulario de registro.
   const actMatch = route.match(/^\/api\/actividad\/(\d{1,9})$/);
   if (actMatch && method === 'GET') {

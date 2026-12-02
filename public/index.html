@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/assets/css/styles.css">
   <script src="/assets/js/data.js" defer></script>
   <script src="/assets/js/colombia-map.js" defer></script>
+  <script src="/assets/js/qrcode.js" defer></script>
   <script src="/assets/js/app.js" defer></script>
 </head>
 <body>
@@ -282,6 +283,7 @@
         <article class="service-card"><h3>Consulta de la colección</h3><p>Los ejemplares de la colección pueden consultarse siguiendo <a href="#consulta-coleccion">las normas</a> establecidas por el herbario.</p><a class="service-btn" href="#consulta-coleccion">Ver las normas</a></article>
         <article class="service-card"><h3>Identificación de especies</h3><p>El herbario ofrece el servicio de identificación de especies botánicas.</p></article>
         <article class="service-card"><h3>Novedades</h3><p>En el marco de sus actividades académicas, el herbario comparte novedades y publicaciones de interés para la comunidad científica y estudiantil.</p><a class="service-btn" href="#publicaciones">Ver novedades</a></article>
+        <article class="service-card"><h3>Registro de asistencia</h3><p>Si participa en una actividad del herbario, registre su asistencia escaneando el código QR o desde aquí.</p><a class="service-btn" href="#registro">Registrar asistencia</a></article>
         <article class="service-card"><h3>Repositorio de tesis</h3><p>Trabajos de grado y tesis realizados con el apoyo del herbario o con material de su colección.</p><a class="service-btn" href="#tesis">Ver las tesis</a></article>
       </div>
       <div id="tariff-block" hidden>
@@ -489,6 +491,11 @@
         <p class="register-activity-name" id="reg-activity-name"></p>
         <p id="reg-activity-meta"></p>
       </div>
+      <div class="register-list" id="reg-list" hidden></div>
+      <aside class="register-qr" id="reg-qr" hidden>
+        <canvas id="reg-qr-canvas" width="10" height="10" aria-label="Código QR de esta actividad"></canvas>
+        <p>Escanee este código con la cámara del celular para registrar su asistencia.</p>
+      </aside>
       <p id="reg-intro">Bienvenido al Herbario SURCO. Escriba sus datos para registrar su asistencia.</p>
       <form class="register-form" id="register-form" novalidate>
         <div class="register-grid">
