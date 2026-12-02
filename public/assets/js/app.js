@@ -1320,7 +1320,9 @@ document.getElementById('register-form').addEventListener('submit', async (event
     if (sessionStorage.getItem('surcoVisita')) return;
     sessionStorage.setItem('surcoVisita', '1');
   } catch { /* sin almacenamiento: se cuenta la visita sin código */ }
-  fetch('/api/visita', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'herbario' }, body: JSON.stringify({ vid }), keepalive: true }).catch(() => {});
+  // Brave se presenta como Chrome; se reconoce por navigator.brave.
+  const send = (browser) => fetch('/api/visita', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'herbario' }, body: JSON.stringify({ vid, browser }), keepalive: true }).catch(() => {});
+  Promise.resolve(navigator.brave?.isBrave?.()).then((b) => send(b ? 'Brave' : ''), () => send(''));
 })();
 window.addEventListener('popstate', showView);
 applySiteData();

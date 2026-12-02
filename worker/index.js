@@ -260,13 +260,14 @@ const handleApi = async (request, env, url, ctx) => {
   // Contador de visitas: el sitio lo llama una vez por sesión del navegador.
   if (route === '/api/visita' && method === 'POST') {
     // vid: código anónimo al azar que el navegador guarda para distinguir personas (no es un dato personal).
-    const vid = String((await readJson(request, 1_000)).vid || '');
+    const visitBody = await readJson(request, 1_000);
+    const vid = String(visitBody.vid || '');
     if (!(await blockedMinutes(env, `visit:${ip}`, 300))) {
       const day = todayCO();
       const stmts = [env.DB.prepare('INSERT INTO visits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1').bind(day)];
       if (/^[a-f0-9]{16,40}$/.test(vid)) {
         stmts.push(env.DB.prepare('INSERT INTO visitor_days (day, vid, count) VALUES (?, ?, 1) ON CONFLICT(day, vid) DO UPDATE SET count = count + 1').bind(day, vid));
-        stmts.push(env.DB.prepare('INSERT OR IGNORE INTO visitors (vid, device, firstDay) VALUES (?, ?, ?)').bind(vid, deviceLabel(request.headers.get('User-Agent')), day));
+        stmts.push(env.DB.prepare('INSERT INTO visitors (vid, device, firstDay) VALUES (?, ?, ?) ON CONFLICT(vid) DO UPDATE SET device = excluded.device').bind(vid, deviceLabel(request.headers.get('User-Agent'), visitBody.browser), day));
       }
       await env.DB.batch(stmts);
       await hit(env, `visit:${ip}`, 60 * 60 * 1000);

@@ -113,12 +113,14 @@ export const visitorSummary = (people) => {
 };
 
 // Tipo de dispositivo y navegador a partir del User-Agent (no identifica a la persona).
-export const deviceLabel = (ua) => {
+// hint: navegador que la página detecta y el User-Agent no muestra (Brave se presenta como Chrome).
+export const deviceLabel = (ua, hint) => {
   const u = String(ua || '');
   const os = /Android/i.test(u) ? 'Android' : /iPhone|iPod/i.test(u) ? 'iPhone' : /iPad/i.test(u) ? 'iPad' : /Windows/i.test(u) ? 'Windows' : /Macintosh|Mac OS X/i.test(u) ? 'Mac' : /CrOS/i.test(u) ? 'Chromebook' : /Linux/i.test(u) ? 'Linux' : '';
   const kind = /iPad|Tablet/i.test(u) || (/Android/i.test(u) && !/Mobile/i.test(u)) ? 'Tableta' : /Mobi|iPhone|Android/i.test(u) ? 'Celular' : os ? 'Computador' : 'Dispositivo';
   const browser = /Edg\//.test(u) ? 'Edge' : /OPR\/|Opera/.test(u) ? 'Opera' : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /CriOS|Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : '';
-  return [kind, os].filter(Boolean).join(' ') + (browser ? ` · ${browser}` : '');
+  const name = hint === 'Brave' && (browser === 'Chrome' || !browser) ? 'Brave' : browser;
+  return [kind, os].filter(Boolean).join(' ') + (name ? ` · ${name}` : '');
 };
 
 // Fecha de hoy en Colombia (UTC-5), para el contador de visitas.

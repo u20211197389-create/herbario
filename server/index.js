@@ -170,13 +170,14 @@ const handleApi = async (req, res, url) => {
   // Contador de visitas: el sitio lo llama una vez por sesión del navegador.
   if (route === '/api/visita' && method === 'POST') {
     // vid: código anónimo al azar que el navegador guarda para distinguir personas (no es un dato personal).
-    const vid = String((await readJson(req, 1_000)).vid || '');
+    const visitBody = await readJson(req, 1_000);
+    const vid = String(visitBody.vid || '');
     if (!tooMany(`visit:${ip}`, 300, 60 * 60 * 1000)) {
       const day = todayCO();
       db.prepare('INSERT INTO visits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1').run(day);
       if (/^[a-f0-9]{16,40}$/.test(vid)) {
         db.prepare('INSERT INTO visitor_days (day, vid, count) VALUES (?, ?, 1) ON CONFLICT(day, vid) DO UPDATE SET count = count + 1').run(day, vid);
-        db.prepare('INSERT OR IGNORE INTO visitors (vid, device, firstDay) VALUES (?, ?, ?)').run(vid, deviceLabel(req.headers['user-agent']), day);
+        db.prepare('INSERT INTO visitors (vid, device, firstDay) VALUES (?, ?, ?) ON CONFLICT(vid) DO UPDATE SET device = excluded.device').run(vid, deviceLabel(req.headers['user-agent'], visitBody.browser), day);
       }
     }
     return json(res, 200, { ok: true });
