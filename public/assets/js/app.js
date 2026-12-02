@@ -1033,8 +1033,22 @@ const applySiteData = () => {
 
   const grid = document.getElementById('member-grid');
   grid.replaceChildren();
-  document.getElementById('members-block').hidden = !siteMembers.length;
-  siteMembers.forEach((m) => {
+  const actuales = siteMembers.filter((m) => !m.former);
+  const anteriores = siteMembers.filter((m) => m.former);
+  document.getElementById('members-block').hidden = !actuales.length;
+  // Integrantes anteriores: tarjeta compacta con nombre, cargo y período.
+  document.getElementById('former-block').hidden = !anteriores.length;
+  document.getElementById('former-grid').replaceChildren(...anteriores.map((m) => {
+    const card = createElement('article', 'former-card');
+    if (m.photo) { const ph = createElement('div', 'former-photo'); setPhoto(ph, m.photo, `Fotografía de ${m.name || m.role}`); card.append(ph); }
+    const info = createElement('div');
+    info.append(createElement('p', 'former-name', m.name || 'Nombre pendiente'), createElement('p', 'former-role', m.role));
+    if (m.period) info.append(createElement('p', 'former-period', m.period));
+    if (m.functionText) info.append(createElement('p', 'former-text', m.functionText));
+    card.append(info);
+    return card;
+  }));
+  actuales.forEach((m) => {
     const card = document.createElement('article');
     card.className = 'member-card';
     const photo = document.createElement('div');

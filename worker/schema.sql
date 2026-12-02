@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL D
 CREATE TABLE IF NOT EXISTS specimens ("catalogNumber" TEXT PRIMARY KEY, "collectionNumber" TEXT, "identification" TEXT, "scientificName" TEXT, "authorship" TEXT, "rank" TEXT, "family" TEXT, "genus" TEXT, "habitat" TEXT, "habit" TEXT, "reproductiveCondition" TEXT, "country" TEXT, "department" TEXT, "municipality" TEXT, "locality" TEXT, "collectedAt" TEXT, "collectors" TEXT, "identifiedBy" TEXT, "originalLatitude" TEXT, "originalLongitude" TEXT, "minAltitude" TEXT, "maxAltitude" TEXT, "commonName" TEXT, "isType" INTEGER, "image" TEXT, "hideImage" INTEGER);
 CREATE TABLE IF NOT EXISTS publications (id INTEGER PRIMARY KEY AUTOINCREMENT, "name" TEXT, "url" TEXT, "description" TEXT, "image" TEXT);
 CREATE TABLE IF NOT EXISTS library_items (id INTEGER PRIMARY KEY AUTOINCREMENT, "title" TEXT, "author" TEXT, "publisher" TEXT, "year" TEXT, "edition" TEXT, "format" TEXT, "location" TEXT, "status" TEXT, "language" TEXT, "contributors" TEXT, "subjects" TEXT, "available" TEXT);
-CREATE TABLE IF NOT EXISTS members (id INTEGER PRIMARY KEY AUTOINCREMENT, "role" TEXT, "name" TEXT, "functionText" TEXT, "photo" TEXT, "position" INTEGER, "hidden" INTEGER);
+CREATE TABLE IF NOT EXISTS members (id INTEGER PRIMARY KEY AUTOINCREMENT, "role" TEXT, "name" TEXT, "functionText" TEXT, "photo" TEXT, "position" INTEGER, "hidden" INTEGER, "former" INTEGER, "period" TEXT);
 CREATE TABLE IF NOT EXISTS image_requests (
   id INTEGER PRIMARY KEY AUTOINCREMENT, catalogNumber TEXT NOT NULL, email TEXT NOT NULL, reason TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pendiente', token TEXT, expiresAt INTEGER,

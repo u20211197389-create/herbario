@@ -147,7 +147,7 @@ export const publicData = () => {
     subjects: subjects ? subjects.split(',').map((x) => x.trim()).filter(Boolean) : [],
   }));
   const publications = list('publications');
-  const siteMembers = list('members').filter((m) => !m.hidden).map(({ id, position, hidden, ...r }) => r);
+  const siteMembers = list('members').filter((m) => !m.hidden).map(({ id, position, hidden, former, ...r }) => ({ ...r, former: Boolean(former) }));
   const theses = list('theses').map(({ keywords, ...r }) => ({ ...r, keywords: keywords ? keywords.split(',').map((x) => x.trim()).filter(Boolean) : [] }));
   return { specimens, libraryItems, publications, siteMembers, theses, siteSettings: getSettings() };
 };

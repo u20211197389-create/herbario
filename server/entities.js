@@ -28,7 +28,8 @@ export const ENTITIES = {
   },
   members: {
     table: 'members', key: 'id', order: 'position, id',
-    fields: [f('role', 'text', 100), f('name', 'text', 150), f('functionText', 'text', 600), f('photo', 'url', 500), f('position', 'int'), f('hidden', 'bool')],
+    fields: [f('role', 'text', 100), f('name', 'text', 150), f('functionText', 'text', 600), f('photo', 'url', 500), f('position', 'int'), f('hidden', 'bool'),
+      f('former', 'bool'), f('period', 'text', 40)],
   },
   theses: {
     table: 'theses', key: 'id', order: 'year DESC, title COLLATE NOCASE',

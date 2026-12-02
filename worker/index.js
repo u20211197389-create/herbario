@@ -155,7 +155,7 @@ const publicData = async (env) => {
     specimens: specs.map(({ hideImage, ...s }) => { const image = hideImage ? '' : s.image; return { ...s, image, hasImage: Boolean(s.image), isType: Boolean(s.isType) }; }),
     libraryItems: lib.map(({ contributors, subjects, ...r }) => ({ ...r, contributors: split(contributors), subjects: split(subjects) })),
     publications: publications,
-    siteMembers: members.filter((m) => !m.hidden).map(({ id, position, hidden, ...r }) => r),
+    siteMembers: members.filter((m) => !m.hidden).map(({ id, position, hidden, former, ...r }) => ({ ...r, former: Boolean(former) })),
     theses: theses.map(({ keywords, ...r }) => ({ ...r, keywords: split(keywords) })),
     siteSettings,
   };

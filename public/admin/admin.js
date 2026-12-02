@@ -72,10 +72,11 @@ const SECTIONS = {
   },
   members: {
     title: 'Integrantes', singular: 'integrante', key: 'id',
-    hint: 'Aparecen en «Acerca → Integrantes del herbario», ordenados por la posición. Marque «Ocultar al público» para quitar un integrante del sitio sin borrarlo (por ejemplo, los perfiles rotativos de auxiliares y estudiantes).',
-    columns: ['position', 'role', 'name', 'hidden'],
+    hint: 'Aparecen en «Acerca», ordenados por la posición: los actuales en «Integrantes del herbario» y los marcados como «Integrante anterior» en «Integrantes anteriores», con su período. Marque «Ocultar al público» para quitar a alguien del sitio sin borrarlo (por ejemplo, los perfiles rotativos de auxiliares y estudiantes).',
+    columns: ['position', 'role', 'name', 'former', 'period', 'hidden'],
     fields: [F('role', 'Cargo', { required: true }), F('name', 'Nombre'), F('position', 'Posición (1, 2, 3…)', { type: 'int' }),
       F('functionText', 'Función', { type: 'area', wide: true }), F('photo', 'Foto', { type: 'image', wide: true }),
+      F('former', 'Integrante anterior (ya no hace parte del herbario)', { type: 'bool' }), F('period', 'Período (por ejemplo 1995–2008)'),
       F('hidden', 'Ocultar al público', { type: 'bool' })],
   },
   theses: {
