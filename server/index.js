@@ -216,8 +216,20 @@ const handleApi = async (req, res, url) => {
   // Olvidé mi contraseña: se envía un enlace de 1 hora al correo de la cuenta. La respuesta no revela si existe.
   if (route === '/api/password/olvido' && method === 'POST') {
     if (tooMany(`forgot:${ip}`, 5, 60 * 60 * 1000)) throw new HttpError(429, 'Demasiados intentos. Intente de nuevo más tarde.');
-    const who = String((await readJson(req, 2_000)).email || '').trim().toLowerCase().slice(0, 150);
+    const body = await readJson(req, 2_000);
+    const who = String(body.email || '').trim().toLowerCase().slice(0, 150);
     const row = who && db.prepare('SELECT id, username, email FROM users WHERE lower(email) = ? OR lower(username) = ?').get(who, who);
+    // Cambio directo desde la pantalla de ingreso: correo de la cuenta + contraseña nueva.
+    if (body.password !== undefined) {
+      if (!row) throw new HttpError(404, 'No existe una cuenta del panel con ese correo.');
+      const problem = passwordProblem(body.password);
+      if (problem) throw new HttpError(400, problem);
+      db.prepare('UPDATE users SET passwordHash = ? WHERE id = ?').run(hashPassword(body.password), row.id);
+      db.prepare('DELETE FROM sessions WHERE userId = ?').run(row.id);
+      db.prepare("UPDATE account_requests SET status = 'atendida', decidedAt = CURRENT_TIMESTAMP WHERE kind = 'contraseña' AND userId = ? AND status = 'pendiente'").run(row.id);
+      db.prepare("INSERT INTO account_requests (kind, email, userId, reason, status, decidedAt) VALUES ('contraseña', ?, ?, 'Cambiada por la persona desde «¿Olvidó su contraseña?»', 'cambiada', CURRENT_TIMESTAMP)").run(who, row.id);
+      return json(res, 200, { ok: true, changed: true });
+    }
     // Sin correo configurado, la solicitud le llega al administrador en el panel (Usuarios → Solicitudes de acceso).
     if (!mailConfigured()) {
       if (row && !db.prepare("SELECT 1 FROM account_requests WHERE kind = 'contraseña' AND userId = ? AND status = 'pendiente'").get(row.id)) {
@@ -241,8 +253,10 @@ const handleApi = async (req, res, url) => {
     const { value, error } = parseAccountRequest(await readJson(req, 5_000));
     if (error) throw new HttpError(400, error);
     if (db.prepare('SELECT 1 FROM users WHERE lower(username) = ? OR lower(email) = ?').get(value.email, value.email)) throw new HttpError(409, 'Ya existe una cuenta con ese correo. Si no recuerda la contraseña, use «¿Olvidó su contraseña?».');
-    if (db.prepare("SELECT 1 FROM account_requests WHERE kind = 'cuenta' AND email = ? AND status = 'pendiente'").get(value.email)) throw new HttpError(409, 'Ya hay una solicitud pendiente con ese correo. Espere a que un administrador la revise.');
-    db.prepare("INSERT INTO account_requests (kind, name, email, reason, passwordHash) VALUES ('cuenta', ?, ?, ?, ?)").run(value.name, value.email, value.reason, hashPassword(value.password));
+    // La cuenta se crea de inmediato; queda anotada en el historial de Usuarios para que el administrador la vea.
+    db.prepare('INSERT INTO users (username, passwordHash, role, displayName, email) VALUES (?, ?, ?, ?, ?)').run(value.email, hashPassword(value.password), value.role, value.name, value.email);
+    db.prepare("UPDATE account_requests SET status = 'aprobada', passwordHash = NULL, decidedAt = CURRENT_TIMESTAMP WHERE kind = 'cuenta' AND email = ? AND status = 'pendiente'").run(value.email);
+    db.prepare("INSERT INTO account_requests (kind, name, email, reason, status, decidedAt) VALUES ('cuenta', ?, ?, ?, 'creada', CURRENT_TIMESTAMP)").run(value.name, value.email, `${value.reason} (tipo: ${value.role})`);
     return json(res, 201, { ok: true });
   }
 

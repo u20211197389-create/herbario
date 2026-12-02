@@ -599,7 +599,7 @@ const accessRequestsCard = (reqs) => {
       el('td', { class: 'request-actions' }, ...actions, el('button', { class: 'btn small danger', type: 'button', onclick: () => { if (confirm('¿Rechazar esta solicitud?')) act(r, { action: 'rechazar' }, 'Solicitud rechazada.'); } }, 'Rechazar')));
   });
   return el('div', { class: 'card' }, el('h3', {}, `Solicitudes de acceso${pending.length ? ` (${pending.length} pendiente${pending.length === 1 ? '' : 's'})` : ''}`),
-    el('p', { class: 'hint' }, 'Cuentas que se pidieron desde la pantalla de ingreso («¿No tiene cuenta? Solicitar acceso») y contraseñas olvidadas cuando el envío de correos no está configurado. Al aprobar una cuenta elija su tipo de usuario; la persona entra con el correo y la contraseña que escribió.'),
+    el('p', { class: 'hint' }, 'Aquí quedan anotadas las cuentas que las personas crean desde la pantalla de ingreso y las contraseñas que cambian con «¿Olvidó su contraseña?» (ver «Solicitudes atendidas»). Para darle más permisos a alguien, use Editar en la lista de usuarios.'),
     pending.length ? el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Fecha', 'Tipo', 'Nombre', 'Correo', 'Cargo o motivo', ''].map((h) => el('th', {}, h)))), el('tbody', {}, ...rows)))
       : el('p', {}, 'No hay solicitudes pendientes.'),
     done.length ? el('details', {}, el('summary', {}, 'Solicitudes atendidas'), el('ul', { class: 'done-list' }, ...done.map((r) => el('li', {}, `${fmtDate(r.createdAt)} · ${r.kind === 'cuenta' ? 'Cuenta' : 'Contraseña'} · ${r.email} · ${r.status}`)))) : '');
@@ -1047,10 +1047,14 @@ $('signup-form').addEventListener('submit', async (ev) => {
   msg.className = 'error'; msg.textContent = '';
   if ($('signup-pass').value !== $('signup-pass2').value) { msg.textContent = 'Las dos contraseñas no coinciden.'; return; }
   try {
-    await api('POST', '/api/cuenta/solicitud', { name: $('signup-name').value, email: $('signup-email').value, reason: $('signup-reason').value, password: $('signup-pass').value });
+    const email = $('signup-email').value.trim();
+    await api('POST', '/api/cuenta/solicitud', { name: $('signup-name').value, email, reason: $('signup-reason').value, role: $('signup-role').value, password: $('signup-pass').value });
     $('signup-form').reset();
-    msg.className = 'ok-msg';
-    msg.textContent = 'Solicitud enviada. Un administrador la revisará; cuando la apruebe podrá entrar con su correo y la contraseña que escribió.';
+    loginPanels('login-form');
+    $('login-user').value = email;
+    $('login-pass').focus();
+    const lm = $('login-error');
+    if (lm) { lm.className = 'ok-msg'; lm.textContent = 'Cuenta creada. Escriba su contraseña para entrar.'; }
   } catch (e) { msg.textContent = e.message; }
 });
 $('forgot-link').addEventListener('click', () => { loginPanels('forgot-form'); $('forgot-msg').textContent = ''; $('forgot-email').value = $('login-user').value; $('forgot-email').focus(); });
@@ -1060,11 +1064,16 @@ $('forgot-form').addEventListener('submit', async (ev) => {
   const msg = $('forgot-msg');
   msg.className = 'error'; msg.textContent = '';
   try {
-    const r = await api('POST', '/api/password/olvido', { email: $('forgot-email').value });
-    msg.className = 'ok-msg';
-    msg.textContent = r.viaAdmin
-      ? 'Solicitud enviada al administrador del herbario. Si el correo pertenece a una cuenta del panel, él le asignará una contraseña nueva y se la hará saber.'
-      : 'Si el correo pertenece a una cuenta del panel, le llegará un enlace para crear una contraseña nueva (válido 1 hora). Revise también la carpeta de spam.';
+    if ($('forgot-pass').value !== $('forgot-pass2').value) { msg.textContent = 'Las dos contraseñas no coinciden.'; return; }
+    const email = $('forgot-email').value.trim();
+    await api('POST', '/api/password/olvido', { email, password: $('forgot-pass').value });
+    $('forgot-form').reset();
+    loginPanels('login-form');
+    $('login-user').value = email;
+    $('login-pass').value = '';
+    $('login-pass').focus();
+    $('login-error').className = 'ok-msg';
+    $('login-error').textContent = 'Contraseña cambiada. Entre con la contraseña nueva.';
   } catch (e) { msg.textContent = e.message; }
 });
 $('reset-form').addEventListener('submit', async (ev) => {

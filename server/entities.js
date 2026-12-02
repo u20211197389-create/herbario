@@ -77,6 +77,9 @@ export const settingProblem = (k, v) => {
 };
 
 // Solicitud de cuenta del panel hecha desde la pantalla de ingreso (la aprueba un administrador).
+// Tipos de usuario que una persona puede elegir al crear su propia cuenta; el administrador puede subirlo después.
+export const SELF_SIGNUP_ROLES = ['pasante', 'auxiliar', 'monitor'];
+
 export const parseAccountRequest = (b) => {
   const name = String(b.name || '').trim().replace(/\s+/g, ' ');
   const email = String(b.email || '').trim().toLowerCase();
@@ -84,9 +87,10 @@ export const parseAccountRequest = (b) => {
   if (name.length < 3 || name.length > 80) return { error: 'Escriba su nombre completo (entre 3 y 80 caracteres).' };
   if (email.length > 60 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: 'Escriba un correo electrónico válido (máximo 60 caracteres).' };
   if (reason.length < 5 || reason.length > 300) return { error: 'Cuéntenos su cargo o para qué necesita la cuenta (entre 5 y 300 caracteres).' };
+  const role = SELF_SIGNUP_ROLES.includes(b.role) ? b.role : 'monitor';
   const problem = passwordProblem(b.password);
   if (problem) return { error: problem };
-  return { value: { name, email, reason, password: b.password } };
+  return { value: { name, email, reason, role, password: b.password } };
 };
 
 // Registro de asistencia (formulario del código QR, formato EV-CAL-FO-03).

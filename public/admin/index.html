@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg?v=21">
   <link rel="stylesheet" href="admin.css?v=31">
   <script src="qrcode.js?v=24" defer></script>
-  <script src="admin.js?v=36" defer></script>
+  <script src="admin.js?v=38" defer></script>
 </head>
 <body>
   <main id="login-view" class="login" hidden>
@@ -20,28 +20,32 @@
       <p id="login-error" class="error" role="alert"></p>
       <button class="btn" type="submit">Entrar</button>
       <button class="linklike" id="forgot-link" type="button">¿Olvidó su contraseña?</button>
-      <button class="linklike" id="signup-link" type="button">¿No tiene cuenta? Solicitar acceso</button>
+      <button class="linklike" id="signup-link" type="button">¿No tiene cuenta? Crear una cuenta</button>
       <a class="back" href="/">← Volver al sitio</a>
     </form>
     <form id="signup-form" class="login-card" hidden>
-      <h1>Solicitar una cuenta</h1>
-      <p>Escriba sus datos. Un administrador del herbario revisará la solicitud y le asignará el tipo de usuario; podrá entrar cuando sea aprobada.</p>
+      <h1>Crear una cuenta</h1>
+      <p>Escriba sus datos y podrá entrar de inmediato. Si necesita más permisos (Curador o Administrador), pídaselo a un administrador del herbario.</p>
       <label>Nombre completo<input id="signup-name" maxlength="80" autocomplete="name" required></label>
       <label>Correo (será su usuario)<input id="signup-email" type="email" maxlength="60" autocomplete="email" required></label>
       <label>Cargo o motivo<textarea id="signup-reason" maxlength="300" rows="2" required placeholder="Por ejemplo: pasante de Ingeniería de Software"></textarea></label>
+      <label>Tipo de usuario<select id="signup-role"><option value="monitor">Monitor</option><option value="pasante">Pasante</option><option value="auxiliar">Auxiliar</option></select></label>
       <label>Contraseña<input id="signup-pass" type="password" autocomplete="new-password" required maxlength="200"></label>
       <label>Repita la contraseña<input id="signup-pass2" type="password" autocomplete="new-password" required maxlength="200"></label>
       <p class="hint-small">Mínimo 10 caracteres, con letras y números.</p>
       <p id="signup-msg" class="error" role="alert"></p>
-      <button class="btn" type="submit">Enviar solicitud</button>
+      <button class="btn" type="submit">Crear cuenta</button>
       <button class="linklike back-login" type="button">← Volver a iniciar sesión</button>
     </form>
     <form id="forgot-form" class="login-card" hidden>
       <h1>Recuperar contraseña</h1>
-      <p>Escriba el correo de su cuenta. Le enviaremos un enlace para crear una contraseña nueva.</p>
+      <p>Escriba el correo de su cuenta y la contraseña nueva que quiere usar.</p>
       <label>Correo<input id="forgot-email" type="email" autocomplete="username" required maxlength="150"></label>
+      <label>Contraseña nueva<input id="forgot-pass" type="password" autocomplete="new-password" required maxlength="200"></label>
+      <label>Repita la contraseña nueva<input id="forgot-pass2" type="password" autocomplete="new-password" required maxlength="200"></label>
+      <p class="hint-small">Mínimo 10 caracteres, con letras y números.</p>
       <p id="forgot-msg" class="error" role="alert"></p>
-      <button class="btn" type="submit">Enviar enlace</button>
+      <button class="btn" type="submit">Cambiar contraseña</button>
       <button class="linklike back-login" type="button">← Volver a iniciar sesión</button>
     </form>
     <form id="reset-form" class="login-card" hidden>
