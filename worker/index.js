@@ -1,6 +1,6 @@
 import { parseAccountRequest, ENTITIES, SETTING_KEYS, ROTATING_ROLES, REGISTRATION_COLUMNS, columns, clean, requiredError, passwordProblem, settingProblem, parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel, cleanVisitPath, VISITORS_SQL, visitorRow } from '../server/entities.js';
-import { buildDecisionMail, buildResetMail, buildResetCodeMail, buildRegistrationMail } from '../server/mailtext.js';
-import { mailConfigured, sendMail } from './mailer.js';
+import { buildNewRequestMail, buildDecisionMail, buildResetMail, buildResetCodeMail, buildRegistrationMail } from '../server/mailtext.js';
+import { mailConfigured, sendMail, noticeAddress } from './mailer.js';
 
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const IMAGE_ACCESS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -259,6 +259,10 @@ const handleApi = async (request, env, url, ctx) => {
     }
     await env.DB.prepare('INSERT INTO image_requests (catalogNumber, email, reason, kind) VALUES (?, ?, ?, ?)').bind(catalogNumber, email, reason, kind).run();
     await hit(env, `req:${ip}`, 60 * 60 * 1000);
+    if (mailConfigured(env) && noticeAddress(env)) {
+      const site = (env.PUBLIC_URL || url.origin).replace(/\/+$/, '');
+      ctx?.waitUntil(sendMail(env, buildNewRequestMail(noticeAddress(env), { kind, catalogNumber, email, reason }, site)).catch((e) => console.error('Error enviando aviso de solicitud:', e.message)));
+    }
     return json(201, { ok: true });
   }
 

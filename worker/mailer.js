@@ -11,6 +11,12 @@ const b64 = (s) => {
 const header = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`);
 const noCRLF = (s) => String(s).replace(/[\r\n]+/g, ' ');
 
+// Correo que recibe los avisos de solicitudes: AVISOS_CORREO o, si no está, la cuenta que envía.
+export const noticeAddress = (env) => {
+  const v = env.AVISOS_CORREO || env.SMTP_FROM || env.SMTP_USER || '';
+  return ((v.match(/<([^>]+)>/) || [null, v])[1] || '').trim();
+};
+
 export const mailConfigured = (env) => Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
 
 // Cuerpo MIME: solo texto, o texto + HTML (multipart/alternative) para que cada lector elija.
@@ -25,7 +31,7 @@ const mimeParts = (text, html, b64) => {
 };
 
 // Cliente SMTP mínimo sobre sockets TCP de Cloudflare: STARTTLS (587) o TLS directo (465).
-export async function sendMail(env, { to, subject, text, html }) {
+export async function sendMail(env, { to, subject, text, html, replyTo }) {
   const host = env.SMTP_HOST;
   const port = Number(env.SMTP_PORT || 587);
   const from = env.SMTP_FROM || env.SMTP_USER;
@@ -72,6 +78,7 @@ export async function sendMail(env, { to, subject, text, html }) {
     const body = [
       `From: ${noCRLF(from)}`,
       `To: ${noCRLF(to)}`,
+      ...(replyTo ? [`Reply-To: ${noCRLF(replyTo)}`] : []),
       `Subject: ${header(noCRLF(subject))}`,
       `Date: ${new Date().toUTCString()}`,
       'MIME-Version: 1.0',

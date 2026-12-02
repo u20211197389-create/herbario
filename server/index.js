@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, ROOT, UPLOAD_DIR, ENTITIES, insert, update, remove, list, clean, getSettings, saveSettings, publicData } from './db.js';
-import { mailConfigured, sendMail } from './mailer.js';
-import { buildDecisionMail, buildResetMail, buildResetCodeMail, buildRegistrationMail } from './mailtext.js';
+import { mailConfigured, sendMail, noticeAddress } from './mailer.js';
+import { buildNewRequestMail, buildDecisionMail, buildResetMail, buildResetCodeMail, buildRegistrationMail } from './mailtext.js';
 import { parseAccountRequest, parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel, cleanVisitPath, VISITORS_SQL, visitorRow } from './entities.js';
 import { hashPassword, verifyPassword, newToken, hashToken, passwordProblem } from './security.js';
 
@@ -163,6 +163,10 @@ const handleApi = async (req, res, url) => {
     db.prepare('INSERT INTO image_requests (catalogNumber, email, reason, kind) VALUES (?, ?, ?, ?)').run(catalogNumber, email, reason, kind);
     recent.push(now);
     imageRequestAttempts.set(ip, recent);
+    if (mailConfigured() && noticeAddress()) {
+      const site = (process.env.PUBLIC_URL || `${SECURE ? 'https' : 'http'}://${req.headers.host || `${HOST}:${PORT}`}`).replace(/\/+$/, '');
+      sendMail(buildNewRequestMail(noticeAddress(), { kind, catalogNumber, email, reason }, site)).catch((e) => console.error('Error enviando aviso de solicitud:', e.message));
+    }
     return json(res, 201, { ok: true });
   }
 

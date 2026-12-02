@@ -74,6 +74,28 @@ export const buildDecisionMail = ({ kind, email, catalogNumber }, status, token,
   return { to: email, subject, text, html: layout({ title, preheader: subject, body, origin }) };
 };
 
+// Aviso al correo del herbario cuando alguien pide ver una imagen o descargar datos.
+export const buildNewRequestMail = (to, { kind, catalogNumber, email, reason }, origin = '') => {
+  const what = kind === 'descarga' ? 'descarga de datos' : 'imagen';
+  const when = new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' });
+  const rows = [['Tipo', kind === 'descarga' ? 'Descarga de datos' : 'Ver imagen'], [kind === 'descarga' ? 'Ejemplares' : 'Ejemplar', catalogNumber], ['Correo del solicitante', email], ['Motivo', reason], ['Fecha', when]];
+  const panel = `${origin}/admin/`;
+  return {
+    to,
+    replyTo: email,
+    subject: `Herbario SURCO: nueva solicitud de ${what}${kind === 'imagen' ? ` (${catalogNumber})` : ''}`,
+    text: `Nueva solicitud de ${what} en el sitio del Herbario SURCO:\n\n${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nPara aprobarla o rechazarla entre al panel (pestaña Solicitudes):\n${panel}\n\nSi responde este correo, la respuesta le llega al solicitante.${SIGN}`,
+    html: layout({
+      title: `Nueva solicitud de ${what}`,
+      preheader: `${email} pidió ${kind === 'descarga' ? 'una descarga de datos' : `ver la imagen de ${catalogNumber}`}.`,
+      origin,
+      body: p('Alguien hizo una solicitud desde el sitio web:') + dataTable(rows)
+        + p('Para aprobarla o rechazarla, entre al panel, pestaña <strong>Solicitudes</strong>. Al decidir, al solicitante le llega la respuesta automáticamente.')
+        + button(panel, 'Revisar en el panel') + small('Si responde este correo, la respuesta le llega directamente al solicitante.'),
+    }),
+  };
+};
+
 // Enlace para crear una contraseña nueva (válido 1 hora).
 export const buildResetMail = (email, token, origin) => {
   const link = `${origin}/admin/?restablecer=${token}`;

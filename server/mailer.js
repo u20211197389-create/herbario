@@ -13,6 +13,12 @@ try {
   }
 } catch { /* sin .env */ }
 
+// Correo que recibe los avisos de solicitudes: AVISOS_CORREO o, si no está, la cuenta que envía.
+export const noticeAddress = () => {
+  const v = process.env.AVISOS_CORREO || process.env.SMTP_FROM || process.env.SMTP_USER || '';
+  return ((v.match(/<([^>]+)>/) || [null, v])[1] || '').trim();
+};
+
 export const mailConfigured = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
@@ -31,7 +37,7 @@ const mimeParts = (text, html, b64) => {
 };
 
 // Cliente SMTP mínimo: TLS directo (puerto 465) o STARTTLS (587).
-export const sendMail = ({ to, subject, text, html }) => new Promise((resolve, reject) => {
+export const sendMail = ({ to, subject, text, html, replyTo }) => new Promise((resolve, reject) => {
   if (!mailConfigured()) return reject(new Error('El envío de correo no está configurado.'));
   const host = process.env.SMTP_HOST;
   const port = Number(process.env.SMTP_PORT || 587);
@@ -97,6 +103,7 @@ export const sendMail = ({ to, subject, text, html }) => new Promise((resolve, r
     const body = [
       `From: ${noCRLF(from)}`,
       `To: ${noCRLF(to)}`,
+      ...(replyTo ? [`Reply-To: ${noCRLF(replyTo)}`] : []),
       `Subject: ${header(noCRLF(subject))}`,
       `Date: ${new Date().toUTCString()}`,
       'MIME-Version: 1.0',
