@@ -1218,7 +1218,7 @@ const attendanceCard = (act) => {
 (() => {
   const block = document.getElementById('attendance-block');
   if (window.SITE_STATIC) { block.hidden = true; return; }
-  fetch('/api/actividades').then((r) => (r.ok ? r.json() : [])).catch(() => []).then((acts) => {
+  fetch('/api/actividades').then((r) => (r.ok ? r.json() : Promise.reject())).then((acts) => {
     document.getElementById('attendance-qrs').replaceChildren(...(acts.length ? acts.map(attendanceCard) : [attendanceCard(null)]));
     // Página de registro sin actividad: si hay actividades abiertas, se ofrece elegir una.
     if (!regActivity && acts.length) {
@@ -1227,6 +1227,9 @@ const attendanceCard = (act) => {
       list.lastChild.append(...acts.map(attendanceCard));
       list.hidden = false;
     }
+  }).catch(() => {
+    // Sin respuesta del servidor no se muestra el QR general, para no abrir el formato sin la actividad.
+    document.getElementById('attendance-qrs').replaceChildren(createElement('p', 'pending', 'No se pudieron cargar las actividades. Recargue la página o pida al herbario el código QR de su actividad.'));
   });
 })();
 
