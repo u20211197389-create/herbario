@@ -425,25 +425,32 @@ const handleApi = async (req, res, url) => {
     const id = requestMatch[1] ? Number(requestMatch[1]) : null;
     if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar solicitudes.');
     if (method !== 'GET' && user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede gestionar solicitudes.');
-    if (!id && method === 'GET') return json(res, 200, db.prepare('SELECT id, catalogNumber, email, reason, status, token, expiresAt, createdAt, decidedAt, kind FROM image_requests ORDER BY id DESC').all().map((r) => ({ ...r })));
+    if (!id && method === 'GET') return json(res, 200, db.prepare('SELECT id, catalogNumber, email, reason, status, token, expiresAt, createdAt, decidedAt, kind, mailStatus FROM image_requests ORDER BY id DESC').all().map((r) => ({ ...r })));
     if (id && method === 'PATCH') {
-      const { status } = await readJson(req, 1_000);
-      if (status !== 'aprobada' && status !== 'rechazada') throw new HttpError(400, 'Estado no válido.');
-      const kindRow = db.prepare('SELECT kind, email, catalogNumber FROM image_requests WHERE id = ?').get(id);
-      if (!kindRow) throw new HttpError(404, 'Solicitud no encontrada.');
-      const grant = status === 'aprobada' && kindRow.kind === 'imagen';
-      const token = grant ? newToken() : null;
-      const expiresAt = grant ? Date.now() + IMAGE_ACCESS_MS : null;
-      const r = db.prepare("UPDATE image_requests SET status = ?, token = ?, expiresAt = ?, decidedAt = CURRENT_TIMESTAMP WHERE id = ?").run(status, token, expiresAt, id);
-      if (!r.changes) throw new HttpError(404, 'Solicitud no encontrada.');
-
-      const mail = buildDecisionMail(kindRow, status, token, origin);
+      const { status, resend } = await readJson(req, 1_000);
+      const row = db.prepare('SELECT kind, email, catalogNumber, status, token FROM image_requests WHERE id = ?').get(id);
+      if (!row) throw new HttpError(404, 'Solicitud no encontrada.');
+      let mail;
+      if (resend) {
+        // Reenviar la respuesta de una solicitud ya decidida, con el mismo enlace.
+        if (row.status === 'pendiente') throw new HttpError(400, 'Primero apruebe o rechace la solicitud.');
+        mail = buildDecisionMail(row, row.status, row.token, origin);
+      } else {
+        if (status !== 'aprobada' && status !== 'rechazada') throw new HttpError(400, 'Estado no válido.');
+        const grant = status === 'aprobada' && row.kind === 'imagen';
+        const token = grant ? newToken() : null;
+        const expiresAt = grant ? Date.now() + IMAGE_ACCESS_MS : null;
+        db.prepare("UPDATE image_requests SET status = ?, token = ?, expiresAt = ?, decidedAt = CURRENT_TIMESTAMP WHERE id = ?").run(status, token, expiresAt, id);
+        mail = buildDecisionMail(row, status, token, origin);
+      }
       let mailSent = false;
       let mailError = '';
       if (mailConfigured()) {
         try { await sendMail(mail); mailSent = true; } catch (e) { mailError = e.message; console.error('Error enviando correo:', e.message); }
       }
-      return json(res, 200, { ok: true, mailSent, mailError, mail });
+      const mailStatus = mailSent ? 'enviado' : mailConfigured() ? `error: ${mailError}`.slice(0, 300) : 'sin configurar';
+      db.prepare('UPDATE image_requests SET mailStatus = ? WHERE id = ?').run(mailStatus, id);
+      return json(res, 200, { ok: true, mailSent, mailError, mailStatus, mail });
     }
     if (id && method === 'DELETE') {
       db.prepare('DELETE FROM image_requests WHERE id = ?').run(id);

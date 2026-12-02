@@ -236,3 +236,8 @@ tr.clickable:hover td { background:#fbf6f6; }
 .request-actions { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
 .request-actions input, .request-actions select { width:auto; max-width:170px; padding:4px 8px; }
 .done-list { margin:8px 0 0; padding-left:18px; font-size:.85rem; color:var(--muted); }
+
+/* Resultado del correo de respuesta en Solicitudes */
+.mail-ok { color:#1d7a3a; font-weight:600; white-space:nowrap; }
+.mail-bad { color:#b3261e; font-weight:600; white-space:nowrap; cursor:help; }
+.mail-unknown { color:var(--muted); font-size:.85rem; }

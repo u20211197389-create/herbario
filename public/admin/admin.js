@@ -643,18 +643,22 @@ const renderRequests = async () => {
   const all = await api('GET', '/api/admin/solicitudes');
   const rows = requestFilter === 'todas' ? all : all.filter((r) => r.kind === requestFilter);
   const pending = all.filter((r) => r.status === 'pendiente').length;
-  const decide = async (id, status) => {
+  const decide = async (id, status, resend = false) => {
     try {
-      const out = await api('PATCH', `/api/admin/solicitudes/${id}`, { status });
-      const decision = status === 'aprobada' ? 'Solicitud aprobada' : 'Solicitud rechazada';
-      if (out.mailSent) toast(`${decision}. Se envió el correo al solicitante.`);
-      else {
-        toast(`${decision}. No se pudo enviar el correo automáticamente${out.mailError ? `: ${out.mailError}` : ' (falta configurar SMTP)'}; se abrirá su programa de correo.`);
-        const { to, subject, text } = out.mail;
-        window.location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
-      }
+      const out = await api('PATCH', `/api/admin/solicitudes/${id}`, resend ? { resend: true } : { status });
+      const decision = resend ? 'Respuesta reenviada' : status === 'aprobada' ? 'Solicitud aprobada' : 'Solicitud rechazada';
+      if (out.mailSent) toast(resend ? `Se volvió a enviar el correo a ${out.mail.to}.` : `${decision}. Se envió el correo a ${out.mail.to}.`);
+      else alert(`${resend ? 'No se pudo reenviar' : `${decision}, pero no se pudo enviar`} el correo al solicitante.\n\n${out.mailError ? `Motivo: ${out.mailError}` : 'El envío de correos no está configurado en este servidor (npm run configurar-correo).'}\n\nPuede intentarlo de nuevo con «Reenviar correo».`);
       renderRequests().catch(fail);
     } catch (e) { fail(e); }
+  };
+  // Columna «Respuesta»: si el correo al solicitante salió o no.
+  const mailCell = (r) => {
+    if (r.status === 'pendiente') return el('td', {}, '—');
+    const m = r.mailStatus || '';
+    if (m === 'enviado') return el('td', {}, el('span', { class: 'mail-ok' }, '✓ Enviada'));
+    if (!m) return el('td', {}, el('span', { class: 'mail-unknown' }, 'Sin registro'));
+    return el('td', {}, el('span', { class: 'mail-bad', title: m }, m === 'sin configurar' ? '✗ Correo sin configurar' : '✗ No se envió'));
   };
   const linkCell = (r) => {
     if (r.status !== 'aprobada' || !r.token) return el('td', {}, '—');
@@ -669,14 +673,15 @@ const renderRequests = async () => {
   };
   const body = el('tbody', {}, ...rows.map((r) => {
     const actions = editable ? [
-      ...(r.status === 'pendiente' ? [el('button', { class: 'btn small', type: 'button', onclick: () => decide(r.id, 'aprobada') }, 'Aprobar'), el('button', { class: 'btn small danger', type: 'button', onclick: () => decide(r.id, 'rechazada') }, 'Rechazar')] : []),
+      ...(r.status === 'pendiente' ? [el('button', { class: 'btn small', type: 'button', onclick: () => decide(r.id, 'aprobada') }, 'Aprobar'), el('button', { class: 'btn small danger', type: 'button', onclick: () => decide(r.id, 'rechazada') }, 'Rechazar')]
+        : [el('button', { class: 'btn small ghost', type: 'button', title: 'Volver a enviar la respuesta al solicitante', onclick: () => decide(r.id, r.status, true) }, 'Reenviar correo')]),
       el('button', { class: 'btn small danger', type: 'button', onclick: async () => {
         if (!confirm('¿Eliminar esta solicitud?')) return;
         try { await api('DELETE', `/api/admin/solicitudes/${r.id}`); renderRequests().catch(fail); } catch (e) { fail(e); }
       } }, 'Eliminar'),
     ] : [];
     return el('tr', {}, el('td', {}, r.createdAt), el('td', {}, `${r.kind === 'descarga' ? 'Descarga: ' : 'Imagen: '}${r.catalogNumber}`), el('td', {}, r.email), el('td', {}, r.reason),
-      el('td', {}, r.status), linkCell(r), el('td', { class: 'actions' }, ...actions));
+      el('td', {}, r.status), mailCell(r), linkCell(r), el('td', { class: 'actions' }, ...actions));
   }));
   $('panel').replaceChildren(el('h2', {}, 'Solicitudes de imagen y descarga'),
     el('div', { class: 'row' },
@@ -689,7 +694,7 @@ const renderRequests = async () => {
         download(`solicitudes-${new Date().toISOString().slice(0, 10)}.csv`, [head, ...data].map((row) => row.map((v) => csvCell(String(v ?? ''))).join(',')).join('\n'));
       } }, 'Descargar solicitudes (CSV)')),
       el('p', {}, 'Al aprobar o rechazar, el sistema envía un correo al solicitante (si el SMTP está configurado; si no, se abre su programa de correo con el mensaje listo). Imagen: el correo incluye un enlace privado válido 7 días. Descarga: envíe usted el archivo en un mensaje aparte.'),
-    rows.length ? el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Fecha', 'Ejemplar', 'Correo', 'Motivo', 'Estado', 'Enlace', ''].map((h) => el('th', {}, h)))), body)) : el('p', {}, 'No hay solicitudes.'));
+    rows.length ? el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Fecha', 'Ejemplar', 'Correo', 'Motivo', 'Estado', 'Respuesta', 'Enlace', ''].map((h) => el('th', {}, h)))), body)) : el('p', {}, 'No hay solicitudes.'));
 };
 
 const renderServices = async () => {

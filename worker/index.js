@@ -221,6 +221,8 @@ const ensureSchema = (env) => {
       if (!cols.some((c) => c.name === 'views')) await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN views INTEGER NOT NULL DEFAULT 0`).run();
     }
     await env.DB.prepare("INSERT OR IGNORE INTO visitors (vid, device, firstDay) SELECT vid, '', MIN(day) FROM visitor_days GROUP BY vid ORDER BY MIN(day), vid").run();
+    const reqCols = (await env.DB.prepare('PRAGMA table_info(image_requests)').all()).results;
+    if (!reqCols.some((c) => c.name === 'mailStatus')) await env.DB.prepare("ALTER TABLE image_requests ADD COLUMN mailStatus TEXT NOT NULL DEFAULT ''").run();
     const regCols = new Set((await env.DB.prepare('PRAGMA table_info(registrations)').all()).results.map((c) => c.name));
     for (const [name, type] of REGISTRATION_COLUMNS) if (!regCols.has(name)) await env.DB.prepare(`ALTER TABLE registrations ADD COLUMN ${name} ${type}`).run();
     for (const e of Object.values(ENTITIES)) {
@@ -543,24 +545,32 @@ const handleApi = async (request, env, url, ctx) => {
     const id = requestMatch[1] ? Number(requestMatch[1]) : null;
     if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar solicitudes.');
     if (method !== 'GET' && user.role !== 'administrador') throw new HttpError(403, 'Solo un administrador puede gestionar solicitudes.');
-    if (!id && method === 'GET') return json(200, (await env.DB.prepare('SELECT id, catalogNumber, email, reason, status, token, expiresAt, createdAt, decidedAt, kind FROM image_requests ORDER BY id DESC').all()).results);
+    if (!id && method === 'GET') return json(200, (await env.DB.prepare('SELECT id, catalogNumber, email, reason, status, token, expiresAt, createdAt, decidedAt, kind, mailStatus FROM image_requests ORDER BY id DESC').all()).results);
     if (id && method === 'PATCH') {
-      const { status } = await readJson(request, 1_000);
-      if (status !== 'aprobada' && status !== 'rechazada') throw new HttpError(400, 'Estado no válido.');
-      const row = await env.DB.prepare('SELECT kind, email, catalogNumber FROM image_requests WHERE id = ?').bind(id).first();
+      const { status, resend } = await readJson(request, 1_000);
+      const row = await env.DB.prepare('SELECT kind, email, catalogNumber, status, token FROM image_requests WHERE id = ?').bind(id).first();
       if (!row) throw new HttpError(404, 'Solicitud no encontrada.');
-      const grant = status === 'aprobada' && row.kind === 'imagen';
-      const token = grant ? newToken() : null;
-      const expiresAt = grant ? Date.now() + IMAGE_ACCESS_MS : null;
-      await env.DB.prepare('UPDATE image_requests SET status = ?, token = ?, expiresAt = ?, decidedAt = CURRENT_TIMESTAMP WHERE id = ?').bind(status, token, expiresAt, id).run();
-
-      const mail = buildDecisionMail(row, status, token, origin);
+      let mail;
+      if (resend) {
+        // Reenviar la respuesta de una solicitud ya decidida, con el mismo enlace.
+        if (row.status === 'pendiente') throw new HttpError(400, 'Primero apruebe o rechace la solicitud.');
+        mail = buildDecisionMail(row, row.status, row.token, origin);
+      } else {
+        if (status !== 'aprobada' && status !== 'rechazada') throw new HttpError(400, 'Estado no válido.');
+        const grant = status === 'aprobada' && row.kind === 'imagen';
+        const token = grant ? newToken() : null;
+        const expiresAt = grant ? Date.now() + IMAGE_ACCESS_MS : null;
+        await env.DB.prepare('UPDATE image_requests SET status = ?, token = ?, expiresAt = ?, decidedAt = CURRENT_TIMESTAMP WHERE id = ?').bind(status, token, expiresAt, id).run();
+        mail = buildDecisionMail(row, status, token, origin);
+      }
       let mailSent = false;
       let mailError = '';
       if (mailConfigured(env)) {
         try { await sendMail(env, mail); mailSent = true; } catch (e) { mailError = e.message; console.error('Error enviando correo:', e.message); }
       }
-      return json(200, { ok: true, mailSent, mailError, mail });
+      const mailStatus = mailSent ? 'enviado' : mailConfigured(env) ? `error: ${mailError}`.slice(0, 300) : 'sin configurar';
+      await env.DB.prepare('UPDATE image_requests SET mailStatus = ? WHERE id = ?').bind(mailStatus, id).run();
+      return json(200, { ok: true, mailSent, mailError, mailStatus, mail });
     }
     if (id && method === 'DELETE') {
       await env.DB.prepare('DELETE FROM image_requests WHERE id = ?').bind(id).run();

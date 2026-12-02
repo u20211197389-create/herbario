@@ -58,6 +58,8 @@ db.exec("INSERT OR IGNORE INTO visitors (vid, device, firstDay) SELECT vid, '', 
   const have = new Set(db.prepare('PRAGMA table_info(registrations)').all().map((c) => c.name));
   for (const [name, type] of REGISTRATION_COLUMNS) if (!have.has(name)) db.exec(`ALTER TABLE registrations ADD COLUMN ${name} ${type}`);
 }
+// Resultado del correo de respuesta al solicitante: 'enviado', 'error: …' o 'sin configurar'.
+if (!db.prepare('PRAGMA table_info(image_requests)').all().some((c) => c.name === 'mailStatus')) db.exec("ALTER TABLE image_requests ADD COLUMN mailStatus TEXT NOT NULL DEFAULT ''");
 if (!db.prepare('PRAGMA table_info(image_requests)').all().some((c) => c.name === 'kind')) {
   db.exec("ALTER TABLE image_requests ADD COLUMN kind TEXT NOT NULL DEFAULT 'imagen'");
 }
