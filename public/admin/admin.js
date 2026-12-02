@@ -469,26 +469,42 @@ const renderCifras = async () => {
     visits ? visitsCard(visits) : '');
 };
 
-// Contador de visitantes del sitio público: una visita por sesión del navegador.
-const visitsCard = ({ total, today, days }) => {
-  const byDay = new Map(days.map((d) => [d.day, d.count]));
+// Contador de visitantes del sitio público: visitas (una por sesión del navegador) y personas (navegadores distintos).
+const visitsCard = (v) => {
+  const { total, today, days } = v;
+  const byDay = new Map(days.map((d) => [d.day, d]));
   const shift = (n) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
-  const sumLast = (n) => Array.from({ length: n }, (_, i) => byDay.get(shift(i)) || 0).reduce((a, b) => a + b, 0);
-  const month = today.slice(0, 7);
-  const thisMonth = days.filter((d) => d.day.startsWith(month)).reduce((a, d) => a + d.count, 0);
+  const sumLast = (n) => Array.from({ length: n }, (_, i) => byDay.get(shift(i))?.count || 0).reduce((a, b) => a + b, 0);
+  const thisMonth = days.filter((d) => d.day.startsWith(today.slice(0, 7))).reduce((a, d) => a + d.count, 0);
   const last30 = Array.from({ length: 30 }, (_, i) => shift(29 - i));
-  const max = Math.max(1, ...last30.map((d) => byDay.get(d) || 0));
-  const stat = (n, label) => el('div', { class: 'stat' }, el('b', {}, String(n)), label);
-  const bars = last30.map((d) => {
-    const n = byDay.get(d) || 0;
-    const bar = el('span', { title: `${d}: ${n} visita${n === 1 ? '' : 's'}` });
-    bar.style.height = `${Math.max(2, Math.round((n / max) * 100))}%`;
-    return bar;
-  });
+  const max = Math.max(1, ...last30.map((d) => byDay.get(d)?.count || 0));
+  const par = (label, visitas, personas) => el('div', { class: 'stat' }, el('b', {}, String(visitas)), `${label}`, el('small', { class: 'stat-sub' }, `${personas} persona${personas === 1 ? '' : 's'}`));
+  const chart = el('div', { class: 'visit-chart', role: 'img', ariaLabel: 'Visitas y personas de los últimos 30 días' }, ...last30.map((d) => {
+    const n = byDay.get(d)?.count || 0; const p = byDay.get(d)?.people || 0;
+    const col = el('div', { class: 'visit-col', title: `${d}: ${n} visita${n === 1 ? '' : 's'} · ${p} persona${p === 1 ? '' : 's'}` });
+    const bar = el('span', { class: 'bar-v' }); bar.style.height = `${Math.max(2, Math.round((n / max) * 100))}%`;
+    const barP = el('span', { class: 'bar-p' }); barP.style.height = `${Math.round((p / max) * 100)}%`;
+    col.append(bar, barP);
+    return col;
+  }));
+  const table = (head, rows) => el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...head.map((h) => el('th', {}, h)))), el('tbody', {}, ...rows)));
   return el('div', { class: 'card' }, el('h3', {}, 'Contador de visitantes'),
-    el('p', { class: 'hint' }, 'Visitas al sitio público. Cada persona cuenta una vez por sesión del navegador; las visitas a la copia de GitHub Pages no se cuentan.'),
-    el('div', { class: 'stats' }, stat(sumLast(1), 'Hoy'), stat(sumLast(7), 'Últimos 7 días'), stat(thisMonth, 'Este mes'), stat(sumLast(30), 'Últimos 30 días'), stat(total, 'Total')),
-    el('p', { class: 'hint' }, `Últimos 30 días (del ${last30[0]} al ${today}):`), el('div', { class: 'visit-chart', role: 'img', ariaLabel: 'Visitas de los últimos 30 días' }, ...bars));
+    el('p', { class: 'hint' }, 'Visitas: cada vez que alguien abre el sitio público (las recargas dentro de la misma visita no cuentan). Personas: navegadores distintos; a cada uno se le asigna un código anónimo al azar, sin datos personales. Si una persona usa otro celular o borra los datos del navegador, cuenta como otra. Las visitas a la copia de GitHub Pages no se cuentan.'),
+    el('div', { class: 'stats' }, par('Visitas hoy', sumLast(1), v.peopleToday || 0), par('Últimos 7 días', sumLast(7), v.people7 || 0), par('Este mes', thisMonth, v.peopleMonth || 0),
+      par('Últimos 30 días', sumLast(30), v.people30 || 0), par('Total de visitas', total, v.people || 0)),
+    el('div', { class: 'stats' },
+      el('div', { class: 'stat' }, el('b', {}, String(v.people || 0)), 'Personas distintas'),
+      el('div', { class: 'stat' }, el('b', {}, String(v.average || 0)), 'Visitas por persona (promedio)'),
+      el('div', { class: 'stat' }, el('b', {}, String(v.returning || 0)), 'Personas que regresaron otro día')),
+    el('p', { class: 'hint' }, `Últimos 30 días (del ${last30[0]} al ${today}). `, el('span', { class: 'legend-v' }, '■'), ' visitas · ', el('span', { class: 'legend-p' }, '■'), ' personas'),
+    chart,
+    el('div', { class: 'visit-tables' },
+      el('div', {}, el('h4', {}, '¿Cuántas veces ve el sitio cada persona?'),
+        table(['Veces', 'Personas'], (v.buckets || []).map((b) => el('tr', {}, el('td', {}, b.label), el('td', {}, String(b.people)))))),
+      el('div', {}, el('h4', {}, 'Visitantes más frecuentes'),
+        (v.top || []).length ? table(['Visitante', 'Visitas', 'Días distintos', 'Primera', 'Última'], v.top.map((t) => el('tr', {}, el('td', {}, `Visitante ${t.code}`), el('td', {}, String(t.visits)), el('td', {}, String(t.days)), el('td', {}, t.first), el('td', {}, t.last))))
+          : el('p', { class: 'hint' }, 'Todavía no hay visitantes con código.'))),
+    v.since ? el('p', { class: 'hint' }, `El conteo de personas empezó el ${v.since}; las visitas anteriores a esa fecha solo suman en el total de visitas.`) : '');
 };
 
 const renderUsers = async () => {

@@ -1306,14 +1306,21 @@ document.getElementById('register-form').addEventListener('submit', async (event
   }
 });
 
-// Contador de visitantes: una visita por sesión del navegador (no se cuenta en la copia estática).
+// Contador de visitantes: una visita por sesión del navegador y un código anónimo por navegador para contar personas.
+// El código es un número al azar guardado en este navegador; no contiene datos personales.
 (() => {
   if (window.SITE_STATIC) return;
+  let vid = '';
   try {
+    vid = localStorage.getItem('surcoVisitante') || '';
+    if (!/^[a-f0-9]{24}$/.test(vid)) {
+      vid = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('surcoVisitante', vid);
+    }
     if (sessionStorage.getItem('surcoVisita')) return;
     sessionStorage.setItem('surcoVisita', '1');
-  } catch { /* sin almacenamiento: se cuenta igual */ }
-  fetch('/api/visita', { method: 'POST', headers: { 'X-Requested-With': 'herbario' }, keepalive: true }).catch(() => {});
+  } catch { /* sin almacenamiento: se cuenta la visita sin código */ }
+  fetch('/api/visita', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'herbario' }, body: JSON.stringify({ vid }), keepalive: true }).catch(() => {});
 })();
 window.addEventListener('popstate', showView);
 applySiteData();

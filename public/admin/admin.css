@@ -213,3 +213,16 @@ tr.clickable:hover td { background:#fbf6f6; }
 .att-row dd { margin:0; word-break:break-word; }
 .att-sign { max-width:100%; max-height:140px; border:1px dashed #bbb; border-radius:6px; background:#fff; }
 @media (max-width:600px) { .att-row { grid-template-columns:1fr; gap:2px; } }
+
+/* Contador de visitantes: visitas y personas */
+.stat small.stat-sub { display:block; margin-top:2px; font-size:.78rem; color:var(--muted); }
+.visit-chart { gap:4px; }
+.visit-col { flex:1; height:100%; display:flex; align-items:flex-end; gap:1px; }
+.visit-col span { flex:1; border-radius:2px 2px 0 0; }
+.visit-col .bar-v { background:var(--maroon); }
+.visit-col .bar-p { background:var(--gold); }
+.visit-chart > span { display:none; }
+.legend-v { color:var(--maroon); } .legend-p { color:var(--gold); }
+.visit-tables { display:grid; grid-template-columns:1fr 2fr; gap:18px; margin-top:16px; }
+.visit-tables h4 { margin:0 0 8px; font-size:.95rem; }
+@media (max-width:900px) { .visit-tables { grid-template-columns:1fr; } }

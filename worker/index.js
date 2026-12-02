@@ -1,4 +1,4 @@
-import { ENTITIES, SETTING_KEYS, ROTATING_ROLES, REGISTRATION_COLUMNS, columns, clean, requiredError, passwordProblem, settingProblem, parseRegistration, todayCO } from '../server/entities.js';
+import { ENTITIES, SETTING_KEYS, ROTATING_ROLES, REGISTRATION_COLUMNS, columns, clean, requiredError, passwordProblem, settingProblem, parseRegistration, todayCO, daysBefore, visitorSummary } from '../server/entities.js';
 import { buildDecisionMail, buildResetMail, buildRegistrationMail } from '../server/mailtext.js';
 import { mailConfigured, sendMail } from './mailer.js';
 
@@ -208,6 +208,7 @@ const ensureSchema = (env) => {
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS theses (id INTEGER PRIMARY KEY AUTOINCREMENT, ${columns(ENTITIES.theses).join(', ')})`),
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY AUTOINCREMENT, ${columns(ENTITIES.activities).join(', ')})`),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS visits (day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0)'),
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS visitor_days (day TEXT NOT NULL, vid TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, vid))'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS registrations (id INTEGER PRIMARY KEY AUTOINCREMENT, firstName TEXT NOT NULL, lastName TEXT NOT NULL, email TEXT NOT NULL, createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS password_resets (tokenHash TEXT PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expiresAt INTEGER NOT NULL)'),
     ]);
@@ -256,10 +257,13 @@ const handleApi = async (request, env, url, ctx) => {
 
   // Contador de visitas: el sitio lo llama una vez por sesión del navegador.
   if (route === '/api/visita' && method === 'POST') {
-    if (!(await blockedMinutes(env, `visit:${ip}`, 30))) {
-      await env.DB.batch([
-        env.DB.prepare('INSERT INTO visits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1').bind(todayCO()),
-      ]);
+    // vid: código anónimo al azar que el navegador guarda para distinguir personas (no es un dato personal).
+    const vid = String((await readJson(request, 1_000)).vid || '');
+    if (!(await blockedMinutes(env, `visit:${ip}`, 300))) {
+      const day = todayCO();
+      const stmts = [env.DB.prepare('INSERT INTO visits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1').bind(day)];
+      if (/^[a-f0-9]{16,40}$/.test(vid)) stmts.push(env.DB.prepare('INSERT INTO visitor_days (day, vid, count) VALUES (?, ?, 1) ON CONFLICT(day, vid) DO UPDATE SET count = count + 1').bind(day, vid));
+      await env.DB.batch(stmts);
       await hit(env, `visit:${ip}`, 60 * 60 * 1000);
     }
     return json(200, { ok: true });
@@ -403,9 +407,13 @@ const handleApi = async (request, env, url, ctx) => {
 
   if (route === '/api/admin/visitas' && method === 'GET') {
     if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar esta sección.');
-    const { results: days } = await env.DB.prepare('SELECT day, count FROM visits ORDER BY day DESC LIMIT 365').all();
+    const today = todayCO();
+    const { results: days } = await env.DB.prepare('SELECT v.day, v.count, (SELECT COUNT(*) FROM visitor_days d WHERE d.day = v.day) AS people FROM visits v ORDER BY v.day DESC LIMIT 365').all();
     const sum = await env.DB.prepare('SELECT COALESCE(SUM(count), 0) AS n FROM visits').first();
-    return json(200, { total: sum.n, today: todayCO(), days });
+    const peopleSince = async (day) => (await env.DB.prepare('SELECT COUNT(DISTINCT vid) AS n FROM visitor_days WHERE day >= ?').bind(day).first()).n;
+    const { results: people } = await env.DB.prepare('SELECT vid, SUM(count) AS visits, COUNT(*) AS days, MIN(day) AS first, MAX(day) AS last FROM visitor_days GROUP BY vid').all();
+    const since = (await env.DB.prepare('SELECT MIN(day) AS d FROM visitor_days').first()).d;
+    return json(200, { total: sum.n, today, days, since, peopleToday: await peopleSince(today), people7: await peopleSince(daysBefore(today, 6)), people30: await peopleSince(daysBefore(today, 29)), peopleMonth: await peopleSince(`${today.slice(0, 7)}-01`), ...visitorSummary(people), visits: undefined, peopleTotal: people.length });
   }
 
   const regMatch = route.match(/^\/api\/admin\/registros(?:\/(\d+))?$/);

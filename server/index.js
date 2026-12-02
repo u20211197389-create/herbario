@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { db, ROOT, UPLOAD_DIR, ENTITIES, insert, update, remove, list, clean, getSettings, saveSettings, publicData } from './db.js';
 import { mailConfigured, sendMail } from './mailer.js';
 import { buildDecisionMail, buildResetMail, buildRegistrationMail } from './mailtext.js';
-import { parseRegistration, todayCO } from './entities.js';
+import { parseRegistration, todayCO, daysBefore, visitorSummary } from './entities.js';
 import { hashPassword, verifyPassword, newToken, hashToken, passwordProblem } from './security.js';
 
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -169,8 +169,12 @@ const handleApi = async (req, res, url) => {
 
   // Contador de visitas: el sitio lo llama una vez por sesión del navegador.
   if (route === '/api/visita' && method === 'POST') {
-    if (!tooMany(`visit:${ip}`, 30, 60 * 60 * 1000)) {
-      db.prepare('INSERT INTO visits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1').run(todayCO());
+    // vid: código anónimo al azar que el navegador guarda para distinguir personas (no es un dato personal).
+    const vid = String((await readJson(req, 1_000)).vid || '');
+    if (!tooMany(`visit:${ip}`, 300, 60 * 60 * 1000)) {
+      const day = todayCO();
+      db.prepare('INSERT INTO visits (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1').run(day);
+      if (/^[a-f0-9]{16,40}$/.test(vid)) db.prepare('INSERT INTO visitor_days (day, vid, count) VALUES (?, ?, 1) ON CONFLICT(day, vid) DO UPDATE SET count = count + 1').run(day, vid);
     }
     return json(res, 200, { ok: true });
   }
@@ -303,9 +307,13 @@ const handleApi = async (req, res, url) => {
 
   if (route === '/api/admin/visitas' && method === 'GET') {
     if (!['administrador', 'curador'].includes(user.role)) throw new HttpError(403, 'No tiene permiso para consultar esta sección.');
-    const days = db.prepare('SELECT day, count FROM visits ORDER BY day DESC LIMIT 365').all().map((r) => ({ ...r }));
+    const today = todayCO();
+    const days = db.prepare('SELECT v.day, v.count, (SELECT COUNT(*) FROM visitor_days d WHERE d.day = v.day) AS people FROM visits v ORDER BY v.day DESC LIMIT 365').all().map((r) => ({ ...r }));
     const total = db.prepare('SELECT COALESCE(SUM(count), 0) AS n FROM visits').get().n;
-    return json(res, 200, { total, today: todayCO(), days });
+    const peopleSince = (day) => db.prepare('SELECT COUNT(DISTINCT vid) AS n FROM visitor_days WHERE day >= ?').get(day).n;
+    const people = db.prepare('SELECT vid, SUM(count) AS visits, COUNT(*) AS days, MIN(day) AS first, MAX(day) AS last FROM visitor_days GROUP BY vid').all().map((r) => ({ ...r }));
+    const since = db.prepare('SELECT MIN(day) AS d FROM visitor_days').get().d;
+    return json(res, 200, { total, today, days, since, peopleToday: peopleSince(today), people7: peopleSince(daysBefore(today, 6)), people30: peopleSince(daysBefore(today, 29)), peopleMonth: peopleSince(`${today.slice(0, 7)}-01`), ...visitorSummary(people), visits: undefined, peopleTotal: people.length });
   }
 
   const regMatch = route.match(/^\/api\/admin\/registros(?:\/(\d+))?$/);
