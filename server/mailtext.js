@@ -22,6 +22,13 @@ export const buildResetMail = (email, token, origin) => ({
   text: `Hola,\n\nRecibimos una solicitud para restablecer la contraseña de su cuenta del panel de administración del Herbario SURCO. Para crear una contraseña nueva, abra este enlace (válido por 1 hora):\n\n${origin}/admin/?restablecer=${token}\n\nSi usted no lo solicitó, ignore este mensaje: su contraseña actual sigue funcionando.${SIGN}`,
 });
 
+// Código de 6 dígitos para cambiar la contraseña olvidada desde la pantalla de ingreso.
+export const buildResetCodeMail = (email, code) => ({
+  to: email,
+  subject: `Herbario SURCO: su código de recuperación es ${code}`,
+  text: `Hola,\n\nRecibimos una solicitud para cambiar la contraseña de su cuenta del panel de administración del Herbario SURCO.\n\nSu código de recuperación es:\n\n    ${code}\n\nEscríbalo en la pantalla «Recuperar contraseña» junto con su contraseña nueva. El código vence en 15 minutos y solo sirve una vez.\n\nSi usted no lo solicitó, ignore este mensaje: su contraseña actual sigue funcionando y nadie puede cambiarla sin este código.${SIGN}`,
+});
+
 // Confirmación del registro hecho con el código QR (Formato 02).
 export const buildRegistrationMail = ({ firstName, lastName, email, documentId, entity }, activity) => ({
   to: email,

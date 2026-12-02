@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg?v=21">
   <link rel="stylesheet" href="admin.css?v=31">
   <script src="qrcode.js?v=24" defer></script>
-  <script src="admin.js?v=38" defer></script>
+  <script src="admin.js?v=39" defer></script>
 </head>
 <body>
   <main id="login-view" class="login" hidden>
@@ -39,13 +39,17 @@
     </form>
     <form id="forgot-form" class="login-card" hidden>
       <h1>Recuperar contraseña</h1>
-      <p>Escriba el correo de su cuenta y la contraseña nueva que quiere usar.</p>
+      <p id="forgot-intro">Escriba el correo de su cuenta. Le enviaremos un código de 6 dígitos para crear una contraseña nueva.</p>
       <label>Correo<input id="forgot-email" type="email" autocomplete="username" required maxlength="150"></label>
-      <label>Contraseña nueva<input id="forgot-pass" type="password" autocomplete="new-password" required maxlength="200"></label>
-      <label>Repita la contraseña nueva<input id="forgot-pass2" type="password" autocomplete="new-password" required maxlength="200"></label>
-      <p class="hint-small">Mínimo 10 caracteres, con letras y números.</p>
+      <div id="forgot-step2" hidden>
+        <label>Código recibido en el correo<input id="forgot-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000"></label>
+        <label>Contraseña nueva<input id="forgot-pass" type="password" autocomplete="new-password" maxlength="200"></label>
+        <label>Repita la contraseña nueva<input id="forgot-pass2" type="password" autocomplete="new-password" maxlength="200"></label>
+        <p class="hint-small">Mínimo 10 caracteres, con letras y números. El código vence en 15 minutos.</p>
+      </div>
       <p id="forgot-msg" class="error" role="alert"></p>
-      <button class="btn" type="submit">Cambiar contraseña</button>
+      <button class="btn" id="forgot-submit" type="submit">Enviar código</button>
+      <button class="linklike" id="forgot-resend" type="button" hidden>No me llegó: enviar otro código</button>
       <button class="linklike back-login" type="button">← Volver a iniciar sesión</button>
     </form>
     <form id="reset-form" class="login-card" hidden>

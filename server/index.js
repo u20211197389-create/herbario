@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, ROOT, UPLOAD_DIR, ENTITIES, insert, update, remove, list, clean, getSettings, saveSettings, publicData } from './db.js';
 import { mailConfigured, sendMail } from './mailer.js';
-import { buildDecisionMail, buildResetMail, buildRegistrationMail } from './mailtext.js';
+import { buildDecisionMail, buildResetMail, buildResetCodeMail, buildRegistrationMail } from './mailtext.js';
 import { parseAccountRequest, parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel, cleanVisitPath, VISITORS_SQL, visitorRow } from './entities.js';
 import { hashPassword, verifyPassword, newToken, hashToken, passwordProblem } from './security.js';
 
@@ -113,6 +113,7 @@ const tooMany = (key, max, windowMs) => {
   return false;
 };
 const RESET_MS = 60 * 60 * 1000;
+const CODE_MS = 15 * 60 * 1000;
 
 const parseId = (entity, raw) => {
   const id = decodeURIComponent(raw);
@@ -219,31 +220,47 @@ const handleApi = async (req, res, url) => {
     const body = await readJson(req, 2_000);
     const who = String(body.email || '').trim().toLowerCase().slice(0, 150);
     const row = who && db.prepare('SELECT id, username, email FROM users WHERE lower(email) = ? OR lower(username) = ?').get(who, who);
-    // Cambio directo desde la pantalla de ingreso: correo de la cuenta + contraseña nueva.
-    if (body.password !== undefined) {
-      if (!row) throw new HttpError(404, 'No existe una cuenta del panel con ese correo.');
-      const problem = passwordProblem(body.password);
-      if (problem) throw new HttpError(400, problem);
-      db.prepare('UPDATE users SET passwordHash = ? WHERE id = ?').run(hashPassword(body.password), row.id);
-      db.prepare('DELETE FROM sessions WHERE userId = ?').run(row.id);
-      db.prepare("UPDATE account_requests SET status = 'atendida', decidedAt = CURRENT_TIMESTAMP WHERE kind = 'contraseña' AND userId = ? AND status = 'pendiente'").run(row.id);
-      db.prepare("INSERT INTO account_requests (kind, email, userId, reason, status, decidedAt) VALUES ('contraseña', ?, ?, 'Cambiada por la persona desde «¿Olvidó su contraseña?»', 'cambiada', CURRENT_TIMESTAMP)").run(who, row.id);
-      return json(res, 200, { ok: true, changed: true });
-    }
-    // Sin correo configurado, la solicitud le llega al administrador en el panel (Usuarios → Solicitudes de acceso).
+    // Sin correo configurado no se puede enviar el código: la solicitud le llega al administrador (Usuarios → Solicitudes de acceso).
     if (!mailConfigured()) {
       if (row && !db.prepare("SELECT 1 FROM account_requests WHERE kind = 'contraseña' AND userId = ? AND status = 'pendiente'").get(row.id)) {
         db.prepare("INSERT INTO account_requests (kind, email, userId) VALUES ('contraseña', ?, ?)").run(who, row.id);
       }
       return json(res, 200, { ok: true, viaAdmin: true });
     }
+    // Código de 6 dígitos al correo registrado de la cuenta; vence en 15 minutos.
     const to = row && [row.email, row.username].find((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x || ''));
     if (to) {
-      const token = newToken();
+      const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
       db.prepare('DELETE FROM password_resets WHERE userId = ? OR expiresAt < ?').run(row.id, Date.now());
-      db.prepare('INSERT INTO password_resets (tokenHash, userId, expiresAt) VALUES (?, ?, ?)').run(hashToken(token), row.id, Date.now() + RESET_MS);
-      try { await sendMail(buildResetMail(to, token, origin)); } catch (e) { console.error('Error enviando correo:', e.message); }
+      db.prepare('INSERT INTO password_resets (tokenHash, userId, expiresAt) VALUES (?, ?, ?)').run(hashToken(`${row.id}:${code}`), row.id, Date.now() + CODE_MS);
+      try { await sendMail(buildResetCodeMail(to, code)); } catch (e) {
+        console.error('Error enviando correo:', e.message);
+        throw new HttpError(502, 'No se pudo enviar el correo con el código. Intente de nuevo en unos minutos.');
+      }
     }
+    return json(res, 200, { ok: true, codeSent: true });
+  }
+
+  // Segundo paso: correo + código recibido + contraseña nueva.
+  if (route === '/api/password/codigo' && method === 'POST') {
+    if (tooMany(`code:${ip}`, 15, 60 * 60 * 1000)) throw new HttpError(429, 'Demasiados intentos. Intente de nuevo más tarde.');
+    const body = await readJson(req, 2_000);
+    const who = String(body.email || '').trim().toLowerCase().slice(0, 150);
+    const code = String(body.code || '').replace(/\D/g, '');
+    const user = who && db.prepare('SELECT id FROM users WHERE lower(email) = ? OR lower(username) = ?').get(who, who);
+    if (user && tooMany(`code-user:${user.id}`, 5, 15 * 60 * 1000)) {
+      db.prepare('DELETE FROM password_resets WHERE userId = ?').run(user.id);
+      throw new HttpError(429, 'Demasiados códigos equivocados. Pida un código nuevo en unos minutos.');
+    }
+    const ok = user && code.length === 6 && db.prepare('SELECT 1 FROM password_resets WHERE tokenHash = ? AND userId = ? AND expiresAt > ?').get(hashToken(`${user.id}:${code}`), user.id, Date.now());
+    if (!ok) throw new HttpError(400, 'El código no es correcto o ya venció. Revise el correo o pida uno nuevo.');
+    const problem = passwordProblem(body.password);
+    if (problem) throw new HttpError(400, problem);
+    db.prepare('UPDATE users SET passwordHash = ? WHERE id = ?').run(hashPassword(body.password), user.id);
+    db.prepare('DELETE FROM password_resets WHERE userId = ?').run(user.id);
+    db.prepare('DELETE FROM sessions WHERE userId = ?').run(user.id);
+    db.prepare("UPDATE account_requests SET status = 'atendida', decidedAt = CURRENT_TIMESTAMP WHERE kind = 'contraseña' AND userId = ? AND status = 'pendiente'").run(user.id);
+    db.prepare("INSERT INTO account_requests (kind, email, userId, reason, status, decidedAt) VALUES ('contraseña', ?, ?, 'Cambiada con el código enviado al correo', 'cambiada', CURRENT_TIMESTAMP)").run(who, user.id);
     return json(res, 200, { ok: true });
   }
 

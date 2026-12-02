@@ -1,5 +1,5 @@
 import { parseAccountRequest, ENTITIES, SETTING_KEYS, ROTATING_ROLES, REGISTRATION_COLUMNS, columns, clean, requiredError, passwordProblem, settingProblem, parseRegistration, todayCO, daysBefore, visitorSummary, deviceLabel, cleanVisitPath, VISITORS_SQL, visitorRow } from '../server/entities.js';
-import { buildDecisionMail, buildResetMail, buildRegistrationMail } from '../server/mailtext.js';
+import { buildDecisionMail, buildResetMail, buildResetCodeMail, buildRegistrationMail } from '../server/mailtext.js';
 import { mailConfigured, sendMail } from './mailer.js';
 
 const SESSION_MS = 8 * 60 * 60 * 1000;
@@ -7,6 +7,7 @@ const IMAGE_ACCESS_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_UPLOAD = 1_200_000;
 const MAX_PDF = 8 * 1024 * 1024;
 const RESET_MS = 60 * 60 * 1000;
+const CODE_MS = 15 * 60 * 1000;
 const CHUNK = 300_000; // caracteres base64 por fila (múltiplo de 4)
 const PBKDF2_ITERATIONS = 100_000;
 
@@ -319,35 +320,55 @@ const handleApi = async (request, env, url, ctx) => {
     const body = await readJson(request, 2_000);
     const who = String(body.email || '').trim().toLowerCase().slice(0, 150);
     const row = who ? await env.DB.prepare('SELECT id, username, email FROM users WHERE lower(email) = ? OR lower(username) = ?').bind(who, who).first() : null;
-    // Cambio directo desde la pantalla de ingreso: correo de la cuenta + contraseña nueva.
-    if (body.password !== undefined) {
-      if (!row) throw new HttpError(404, 'No existe una cuenta del panel con ese correo.');
-      const problem = passwordProblem(body.password);
-      if (problem) throw new HttpError(400, problem);
-      await env.DB.batch([
-        env.DB.prepare('UPDATE users SET passwordHash = ? WHERE id = ?').bind(await hashPassword(body.password), row.id),
-        env.DB.prepare('DELETE FROM sessions WHERE userId = ?').bind(row.id),
-        env.DB.prepare("UPDATE account_requests SET status = 'atendida', decidedAt = CURRENT_TIMESTAMP WHERE kind = 'contraseña' AND userId = ? AND status = 'pendiente'").bind(row.id),
-        env.DB.prepare("INSERT INTO account_requests (kind, email, userId, reason, status, decidedAt) VALUES ('contraseña', ?, ?, 'Cambiada por la persona desde «¿Olvidó su contraseña?»', 'cambiada', CURRENT_TIMESTAMP)").bind(who, row.id),
-      ]);
-      return json(200, { ok: true, changed: true });
-    }
-    // Sin correo configurado, la solicitud le llega al administrador en el panel (Usuarios → Solicitudes de acceso).
+    // Sin correo configurado no se puede enviar el código: la solicitud le llega al administrador (Usuarios → Solicitudes de acceso).
     if (!mailConfigured(env)) {
       if (row && !(await env.DB.prepare("SELECT 1 FROM account_requests WHERE kind = 'contraseña' AND userId = ? AND status = 'pendiente'").bind(row.id).first())) {
         await env.DB.prepare("INSERT INTO account_requests (kind, email, userId) VALUES ('contraseña', ?, ?)").bind(who, row.id).run();
       }
       return json(200, { ok: true, viaAdmin: true });
     }
+    // Código de 6 dígitos al correo registrado de la cuenta; vence en 15 minutos.
     const to = row && [row.email, row.username].find((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x || ''));
     if (to) {
-      const token = newToken();
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
       await env.DB.batch([
         env.DB.prepare('DELETE FROM password_resets WHERE userId = ? OR expiresAt < ?').bind(row.id, Date.now()),
-        env.DB.prepare('INSERT INTO password_resets (tokenHash, userId, expiresAt) VALUES (?, ?, ?)').bind(await hashToken(token), row.id, Date.now() + RESET_MS),
+        env.DB.prepare('INSERT INTO password_resets (tokenHash, userId, expiresAt) VALUES (?, ?, ?)').bind(await hashToken(`${row.id}:${code}`), row.id, Date.now() + CODE_MS),
       ]);
-      try { await sendMail(env, buildResetMail(to, token, origin)); } catch (e) { console.error('Error enviando correo:', e.message); }
+      try { await sendMail(env, buildResetCodeMail(to, code)); } catch (e) {
+        console.error('Error enviando correo:', e.message);
+        throw new HttpError(502, 'No se pudo enviar el correo con el código. Intente de nuevo en unos minutos.');
+      }
     }
+    return json(200, { ok: true, codeSent: true });
+  }
+
+  // Segundo paso: correo + código recibido + contraseña nueva.
+  if (route === '/api/password/codigo' && method === 'POST') {
+    if (await blockedMinutes(env, `code:${ip}`, 15)) throw new HttpError(429, 'Demasiados intentos. Intente de nuevo más tarde.');
+    await hit(env, `code:${ip}`, 60 * 60 * 1000);
+    const body = await readJson(request, 2_000);
+    const who = String(body.email || '').trim().toLowerCase().slice(0, 150);
+    const code = String(body.code || '').replace(/\D/g, '');
+    const user = who ? await env.DB.prepare('SELECT id FROM users WHERE lower(email) = ? OR lower(username) = ?').bind(who, who).first() : null;
+    if (user) {
+      if (await blockedMinutes(env, `code-user:${user.id}`, 5)) {
+        await env.DB.prepare('DELETE FROM password_resets WHERE userId = ?').bind(user.id).run();
+        throw new HttpError(429, 'Demasiados códigos equivocados. Pida un código nuevo en unos minutos.');
+      }
+      await hit(env, `code-user:${user.id}`, 15 * 60 * 1000);
+    }
+    const ok = user && code.length === 6 && await env.DB.prepare('SELECT 1 FROM password_resets WHERE tokenHash = ? AND userId = ? AND expiresAt > ?').bind(await hashToken(`${user.id}:${code}`), user.id, Date.now()).first();
+    if (!ok) throw new HttpError(400, 'El código no es correcto o ya venció. Revise el correo o pida uno nuevo.');
+    const problem = passwordProblem(body.password);
+    if (problem) throw new HttpError(400, problem);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET passwordHash = ? WHERE id = ?').bind(await hashPassword(body.password), user.id),
+      env.DB.prepare('DELETE FROM password_resets WHERE userId = ?').bind(user.id),
+      env.DB.prepare('DELETE FROM sessions WHERE userId = ?').bind(user.id),
+      env.DB.prepare("UPDATE account_requests SET status = 'atendida', decidedAt = CURRENT_TIMESTAMP WHERE kind = 'contraseña' AND userId = ? AND status = 'pendiente'").bind(user.id),
+      env.DB.prepare("INSERT INTO account_requests (kind, email, userId, reason, status, decidedAt) VALUES ('contraseña', ?, ?, 'Cambiada con el código enviado al correo', 'cambiada', CURRENT_TIMESTAMP)").bind(who, user.id),
+    ]);
     return json(200, { ok: true });
   }
 

@@ -599,7 +599,7 @@ const accessRequestsCard = (reqs) => {
       el('td', { class: 'request-actions' }, ...actions, el('button', { class: 'btn small danger', type: 'button', onclick: () => { if (confirm('¿Rechazar esta solicitud?')) act(r, { action: 'rechazar' }, 'Solicitud rechazada.'); } }, 'Rechazar')));
   });
   return el('div', { class: 'card' }, el('h3', {}, `Solicitudes de acceso${pending.length ? ` (${pending.length} pendiente${pending.length === 1 ? '' : 's'})` : ''}`),
-    el('p', { class: 'hint' }, 'Aquí quedan anotadas las cuentas que las personas crean desde la pantalla de ingreso y las contraseñas que cambian con «¿Olvidó su contraseña?» (ver «Solicitudes atendidas»). Para darle más permisos a alguien, use Editar en la lista de usuarios.'),
+    el('p', { class: 'hint' }, 'Aquí quedan anotadas las cuentas que las personas crean desde la pantalla de ingreso y las contraseñas que cambian con el código enviado al correo (ver «Solicitudes atendidas»). Si el envío de correos no está configurado, «¿Olvidó su contraseña?» llega aquí para que usted asigne la contraseña. Para darle más permisos a alguien, use Editar en la lista de usuarios.'),
     pending.length ? el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Fecha', 'Tipo', 'Nombre', 'Correo', 'Cargo o motivo', ''].map((h) => el('th', {}, h)))), el('tbody', {}, ...rows)))
       : el('p', {}, 'No hay solicitudes pendientes.'),
     done.length ? el('details', {}, el('summary', {}, 'Solicitudes atendidas'), el('ul', { class: 'done-list' }, ...done.map((r) => el('li', {}, `${fmtDate(r.createdAt)} · ${r.kind === 'cuenta' ? 'Cuenta' : 'Contraseña'} · ${r.email} · ${r.status}`)))) : '');
@@ -1057,17 +1057,43 @@ $('signup-form').addEventListener('submit', async (ev) => {
     if (lm) { lm.className = 'ok-msg'; lm.textContent = 'Cuenta creada. Escriba su contraseña para entrar.'; }
   } catch (e) { msg.textContent = e.message; }
 });
-$('forgot-link').addEventListener('click', () => { loginPanels('forgot-form'); $('forgot-msg').textContent = ''; $('forgot-email').value = $('login-user').value; $('forgot-email').focus(); });
+$('forgot-link').addEventListener('click', () => { loginPanels('forgot-form'); forgotStep(false); $('forgot-msg').textContent = ''; $('forgot-email').value = $('login-user').value; $('forgot-email').focus(); });
 document.querySelectorAll('.back-login').forEach((b) => b.addEventListener('click', () => { loginPanels('login-form'); history.replaceState({}, '', '/admin/'); }));
-$('forgot-form').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
+// Recuperar contraseña: 1) se envía un código al correo registrado; 2) código + contraseña nueva.
+const forgotStep = (two) => {
+  $('forgot-step2').hidden = !two;
+  $('forgot-resend').hidden = !two;
+  $('forgot-email').readOnly = two;
+  ['forgot-code', 'forgot-pass', 'forgot-pass2'].forEach((id) => { $(id).required = two; });
+  $('forgot-submit').textContent = two ? 'Cambiar contraseña' : 'Enviar código';
+};
+const sendForgotCode = async () => {
   const msg = $('forgot-msg');
   msg.className = 'error'; msg.textContent = '';
   try {
-    if ($('forgot-pass').value !== $('forgot-pass2').value) { msg.textContent = 'Las dos contraseñas no coinciden.'; return; }
+    const r = await api('POST', '/api/password/olvido', { email: $('forgot-email').value });
+    msg.className = 'ok-msg';
+    if (r.viaAdmin) {
+      msg.textContent = 'El envío de correos aún no está configurado, así que su solicitud se le envió al administrador del herbario; él le asignará una contraseña nueva.';
+      return;
+    }
+    forgotStep(true);
+    msg.textContent = 'Si el correo pertenece a una cuenta del panel, le llegó un código de 6 dígitos. Revise también la carpeta de spam.';
+    $('forgot-code').focus();
+  } catch (e) { msg.textContent = e.message; }
+};
+$('forgot-resend').addEventListener('click', () => { forgotStep(false); sendForgotCode(); });
+$('forgot-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  if ($('forgot-step2').hidden) return sendForgotCode();
+  const msg = $('forgot-msg');
+  msg.className = 'error'; msg.textContent = '';
+  if ($('forgot-pass').value !== $('forgot-pass2').value) { msg.textContent = 'Las dos contraseñas no coinciden.'; return; }
+  try {
     const email = $('forgot-email').value.trim();
-    await api('POST', '/api/password/olvido', { email, password: $('forgot-pass').value });
+    await api('POST', '/api/password/codigo', { email, code: $('forgot-code').value, password: $('forgot-pass').value });
     $('forgot-form').reset();
+    forgotStep(false);
     loginPanels('login-form');
     $('login-user').value = email;
     $('login-pass').value = '';
